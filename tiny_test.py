@@ -13,6 +13,28 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
+def norm(self, imgs):
+    def _norm(img):
+        # Check if the image is in 4-channel RGBA format. If so, convert it to RGB format.
+        if img.shape[2] == 4:
+            img = cv2.cvtColor(img, cv2.COLOR_RGBA2RGB)
+        if self.order == "chw":
+            img = np.transpose(img, (2, 0, 1))
+
+        split_im = list(cv2.split(img))
+        for c in range(img.shape[2]):
+            split_im[c] = split_im[c].astype(np.float32)
+            split_im[c] *= self.alpha[c]
+            split_im[c] += self.beta[c]
+
+        res = cv2.merge(split_im)
+
+        if self.order == "chw":
+            res = np.transpose(res, (1, 2, 0))
+        return res
+
+    return [_norm(img) for img in imgs]
+
 def process(self, data):
     batch_raw_imgs = [data]
     batch_imgs, batch_shapes = self.pre_tfs["Resize"](
@@ -21,7 +43,7 @@ def process(self, data):
         limit_type=self.limit_type,
         max_side_limit=self.max_side_limit,
     )
-    batch_imgs = self.pre_tfs["Normalize"](imgs=batch_imgs)
+    batch_imgs = norm(self.pre_tfs["Normalize"], imgs=batch_imgs)
     batch_imgs = self.pre_tfs["ToCHW"](imgs=batch_imgs)
     x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
     batch_preds = self.runner(x=x)
