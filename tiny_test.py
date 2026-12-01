@@ -86,7 +86,6 @@ def predict(
 
         all_subs_of_img = all_subs_of_imgs[chunk_indices[0] : chunk_indices[1]]
         res = results[0]
-        dt_polys = dt_polys_list[0]
         sub_img_info_list = [
             {
                 "sub_img_id": img_id,
@@ -112,8 +111,7 @@ def predict(
             if rec_res["rec_score"] >= text_rec_score_thresh:
               res["rec_texts"].append(rec_res["rec_text"])
               res["rec_scores"].append(rec_res["rec_score"])
-        for res in results:
-            yield res
+        return results
 
 def ocr_inf(img): return list(predict(ocr.paddlex_pipeline._pipeline, img))[0]
 
