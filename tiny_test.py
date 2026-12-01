@@ -14,50 +14,50 @@ ocr = PaddleOCR(
 
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
-    images = [cv2.imread(input).astype(np.uint8)]
+  images = [cv2.imread(input).astype(np.uint8)]
 
-    det_results = list(self.text_det_model(images))
+  det_results = list(self.text_det_model(images))
 
-    dt_polys_list = [item["dt_polys"] for item in det_results]
+  dt_polys_list = [item["dt_polys"] for item in det_results]
 
-    dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
+  dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
-    results = [{"rec_texts": [], "rec_scores": [], "rec_polys": [], "vis_fonts": [],}]
+  results = [{"rec_texts": [], "rec_scores": [], "rec_polys": [], "vis_fonts": [],}]
 
-    all_subs_of_imgs = []
-    chunk_indices = [0]
-    all_subs_of_img = list(self._crop_by_polys(images[0], dt_polys_list[0]))
-    filtered_subs = []
-    filtered_polys = []
-    for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
-        filtered_subs.append(sub_img)
-        filtered_polys.append(poly)
-    dt_polys_list[0] = filtered_polys
-    results[0]["dt_polys"] = filtered_polys
-    all_subs_of_imgs.extend(filtered_subs)
-    chunk_indices.append(chunk_indices[-1] + len(filtered_subs))
+  all_subs_of_imgs = []
+  chunk_indices = [0]
+  all_subs_of_img = list(self._crop_by_polys(images[0], dt_polys_list[0]))
+  filtered_subs = []
+  filtered_polys = []
+  for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
+      filtered_subs.append(sub_img)
+      filtered_polys.append(poly)
+  dt_polys_list[0] = filtered_polys
+  results[0]["dt_polys"] = filtered_polys
+  all_subs_of_imgs.extend(filtered_subs)
+  chunk_indices.append(chunk_indices[-1] + len(filtered_subs))
 
-    all_subs_of_img = all_subs_of_imgs[chunk_indices[0] : chunk_indices[1]]
-    res = results[0]
-    sub_img_info_list = [
-        {
-            "sub_img_id": img_id,
-            "sub_img_ratio": sub_img.shape[1] / float(sub_img.shape[0]),
-        }
-        for img_id, sub_img in enumerate(all_subs_of_img)
-    ]
-    sorted_subs_info = sorted(sub_img_info_list, key=lambda x: x["sub_img_ratio"])
-    sorted_subs_of_img = [all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info]
-    for i, rec_res in enumerate(self.text_rec_model(sorted_subs_of_img)
-    ):
-        sub_img_id = sorted_subs_info[i]["sub_img_id"]
-        sub_img_info_list[sub_img_id]["rec_res"] = rec_res
+  all_subs_of_img = all_subs_of_imgs[chunk_indices[0] : chunk_indices[1]]
+  res = results[0]
+  sub_img_info_list = [
+      {
+          "sub_img_id": img_id,
+          "sub_img_ratio": sub_img.shape[1] / float(sub_img.shape[0]),
+      }
+      for img_id, sub_img in enumerate(all_subs_of_img)
+  ]
+  sorted_subs_info = sorted(sub_img_info_list, key=lambda x: x["sub_img_ratio"])
+  sorted_subs_of_img = [all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info]
+  for i, rec_res in enumerate(self.text_rec_model(sorted_subs_of_img)
+  ):
+      sub_img_id = sorted_subs_info[i]["sub_img_id"]
+      sub_img_info_list[sub_img_id]["rec_res"] = rec_res
 
-    for sno in range(len(sub_img_info_list)):
-        rec_res = sub_img_info_list[sno]["rec_res"]
-        res["rec_texts"].append(rec_res["rec_text"])
-        res["rec_scores"].append(rec_res["rec_score"])
-    return results
+  for sno in range(len(sub_img_info_list)):
+      rec_res = sub_img_info_list[sno]["rec_res"]
+      res["rec_texts"].append(rec_res["rec_text"])
+      res["rec_scores"].append(rec_res["rec_score"])
+  return results
 
 def ocr_inf(img): return list(predict(ocr.paddlex_pipeline._pipeline, img))[0]
 
