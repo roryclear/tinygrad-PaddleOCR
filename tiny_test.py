@@ -77,13 +77,8 @@ def predict(
         filtered_subs = []
         filtered_polys = []
         for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
-            if (
-                sub_img.size > 0
-                and sub_img.shape[0] > 0
-                and sub_img.shape[1] > 0
-            ):
-                filtered_subs.append(sub_img)
-                filtered_polys.append(poly)
+            filtered_subs.append(sub_img)
+            filtered_polys.append(poly)
         dt_polys_list[0] = filtered_polys
         results[0]["dt_polys"] = filtered_polys
         all_subs_of_imgs.extend(filtered_subs)
@@ -117,20 +112,7 @@ def predict(
             if rec_res["rec_score"] >= text_rec_score_thresh:
               res["rec_texts"].append(rec_res["rec_text"])
               res["rec_scores"].append(rec_res["rec_score"])
-              res["vis_fonts"].append(rec_res["vis_font"])
-              res["rec_polys"].append(dt_polys[sno])
         for res in results:
-            if self.text_type == "general":
-                rec_boxes = convert_points_to_boxes(res["rec_polys"])
-                res["rec_boxes"] = rec_boxes
-                if return_word_box:
-                    res["text_word_boxes"] = [
-                        convert_points_to_boxes(line)
-                        for line in res["text_word_region"]
-                    ]
-            else:
-                res["rec_boxes"] = np.array([])
-
             yield res
 
 def ocr_inf(img): return list(predict(ocr.paddlex_pipeline._pipeline, img))[0]
