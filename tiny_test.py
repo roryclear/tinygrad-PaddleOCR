@@ -12,10 +12,46 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
+def apply(self, input):    
+    batches = self.batch_sampler(input)
+
+    for batch_data in batches:
+        if hasattr(batch_data, "instances"):
+            input_paths = getattr(batch_data, "input_paths", None)
+        else:
+            input_paths = None
+        pred = self.process(batch_data)
+        results = pred.get("result", pred)
+        if isinstance(results, list):
+            for idx, single in enumerate(results):
+                item = {"result": single}
+                for k, v in pred.items():
+                    if k == "result":
+                        continue
+                    if isinstance(v, list) and idx < len(v):
+                        item[k] = v[idx]
+                    else:
+                        item[k] = v
+                if input_paths and idx < len(input_paths):
+                    item["input_path"] = input_paths[idx]
+                yield self.result_class(item)
+        else:
+            first_val = next(iter(pred.values()), None)
+            n = len(first_val) if isinstance(first_val, list) else 1
+            for idx in range(n):
+                item = {}
+                for k, v in pred.items():
+                    if isinstance(v, list) and idx < len(v):
+                        item[k] = v[idx]
+                    else:
+                        item[k] = v
+                if input_paths and idx < len(input_paths):
+                    item["input_path"] = input_paths[idx]
+                yield self.result_class(item)
+
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
-  det_result = list(self.text_det_model.apply([image]))[0]
-  #print(inspect.getsource(self.text_det_model.__call__))
+  det_result = list(apply(self.text_det_model, [image]))[0]
   dt_polys = self._sort_boxes(det_result["dt_polys"])
   sub_images = list(self._crop_by_polys(image, dt_polys))
   rec_results = list(self.text_rec_model(sub_images))
