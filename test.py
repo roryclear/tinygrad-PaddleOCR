@@ -1,5 +1,4 @@
 from paddleocr import PaddleOCR
-import time
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
     text_recognition_model_name='PP-OCRv6_small_rec',
@@ -7,10 +6,12 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False
 )
-start = time.perf_counter()
 result = ocr.predict('zonda.jpg')[0]
-elapsed = time.perf_counter() - start
-print(f"Inference time: {elapsed * 1000:.1f} ms")
-
-
-print(result.json)
+print(result.json["res"]["rec_texts"])
+assert result.json["res"]["rec_texts"] == ['沪A·911M5', '粤Z·82H8港', '3', 'AUTO', 'AG', 'GESPOT']
+result = ocr.predict('f1.jpg')[0]
+print(result.json["res"]["rec_texts"])
+assert result.json["res"]["rec_texts"] == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
+result = ocr.predict('tiguan.png')[0]
+print(result.json["res"]["rec_texts"])
+assert result.json["res"]["rec_texts"] == ['AK64 DMV']
