@@ -35,7 +35,8 @@ def process(self, batch_data: List[Union[str, np.ndarray]],):
   return polys
 
 def apply(self, input):
-  batches = self.batch_sampler(input)
+  #print(inspect.getsource(self.batch_sampler.sample))
+  batches = self.batch_sampler.sample(input)
   for batch_data in batches:
     pred = process(self, batch_data)
     return pred[0]
