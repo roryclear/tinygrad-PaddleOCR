@@ -42,24 +42,9 @@ def convert_points_to_boxes(dt_polys: list) -> np.ndarray:
 def predict(
     self,
     input: Union[str, List[str], np.ndarray, List[np.ndarray]],
-    text_det_limit_side_len: Optional[int] = None,
-    text_det_limit_type: Optional[str] = None,
-    text_det_max_side_limit: Optional[int] = None,
-    text_det_thresh: Optional[float] = None,
-    text_det_box_thresh: Optional[float] = None,
-    text_det_unclip_ratio: Optional[float] = None,
     text_rec_score_thresh: Optional[float] = None,
     return_word_box: Optional[bool] = None,
 ) -> OCRResult:
-    text_det_params = self.get_text_det_params(
-        text_det_limit_side_len,
-        text_det_limit_type,
-        text_det_max_side_limit,
-        text_det_thresh,
-        text_det_box_thresh,
-        text_det_unclip_ratio,
-    )
-
     if text_rec_score_thresh is None:
         text_rec_score_thresh = self.text_rec_score_thresh
     if return_word_box is None:
@@ -74,9 +59,7 @@ def predict(
             item["output_img"] for item in doc_preprocessor_results
         ]
 
-        det_results = list(
-            self.text_det_model(doc_preprocessor_images, **text_det_params)
-        )
+        det_results = list(self.text_det_model(doc_preprocessor_images))
 
         dt_polys_list = [item["dt_polys"] for item in det_results]
 
