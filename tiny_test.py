@@ -15,12 +15,9 @@ ocr = PaddleOCR(
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
     text_rec_score_thresh = 0
-    image_arrays = [cv2.imread(input).astype(np.uint8)]
-    doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
+    images = [cv2.imread(input).astype(np.uint8)]
 
-    doc_preprocessor_images = [item["output_img"] for item in doc_preprocessor_results]
-
-    det_results = list(self.text_det_model(doc_preprocessor_images))
+    det_results = list(self.text_det_model(images))
 
     dt_polys_list = [item["dt_polys"] for item in det_results]
 
@@ -30,11 +27,7 @@ def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
 
     all_subs_of_imgs = []
     chunk_indices = [0]
-    all_subs_of_img = list(
-        self._crop_by_polys(
-            doc_preprocessor_images[0], dt_polys_list[0]
-        )
-    )
+    all_subs_of_img = list(self._crop_by_polys(images[0], dt_polys_list[0]))
     filtered_subs = []
     filtered_polys = []
     for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
