@@ -14,7 +14,6 @@ ocr = PaddleOCR(
 
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
-    text_rec_score_thresh = 0
     images = [cv2.imread(input).astype(np.uint8)]
 
     det_results = list(self.text_det_model(images))
@@ -56,9 +55,8 @@ def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
 
     for sno in range(len(sub_img_info_list)):
         rec_res = sub_img_info_list[sno]["rec_res"]
-        if rec_res["rec_score"] >= text_rec_score_thresh:
-          res["rec_texts"].append(rec_res["rec_text"])
-          res["rec_scores"].append(rec_res["rec_score"])
+        res["rec_texts"].append(rec_res["rec_text"])
+        res["rec_scores"].append(rec_res["rec_score"])
     return results
 
 def ocr_inf(img): return list(predict(ocr.paddlex_pipeline._pipeline, img))[0]
