@@ -13,7 +13,7 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def norm(self, imgs):
+def norm(self, imgs): # todo
   def _norm(img):
       split_im = list(cv2.split(img))
       for c in range(img.shape[2]):
@@ -25,9 +25,26 @@ def norm(self, imgs):
 
   return [_norm(img) for img in imgs]
 
+def resize(
+    self,
+    imgs,
+    limit_side_len: Union[int, None] = None,
+    limit_type: Union[str, None] = None,
+    max_side_limit: Union[int, None] = None,
+):
+    max_side_limit = self.max_side_limit
+    resize_imgs, img_shapes = [], []
+    for ori_img in imgs:
+        img, shape = self.resize(
+            ori_img, limit_side_len, limit_type, max_side_limit
+        )
+        resize_imgs.append(img)
+        img_shapes.append(shape)
+    return resize_imgs, img_shapes
+
 def process(self, data):
     batch_raw_imgs = [data]
-    batch_imgs, batch_shapes = self.pre_tfs["Resize"](
+    batch_imgs, batch_shapes = resize(self.pre_tfs["Resize"],
         imgs=batch_raw_imgs,
         limit_side_len=self.limit_side_len,
         limit_type=self.limit_type,
