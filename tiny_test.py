@@ -14,20 +14,15 @@ ocr = PaddleOCR(
 
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
-    image = cv2.imread(input).astype(np.uint8)
-    det_result = next(iter(self.text_det_model([image])))
-    dt_polys = self._sort_boxes(det_result["dt_polys"])
-    sub_images = list(self._crop_by_polys(image, dt_polys))
-    sorted_indices = sorted(range(len(sub_images)), key=lambda i: sub_images[i].shape[1] / float(sub_images[i].shape[0]))
-
-    sorted_sub_images = [sub_images[i] for i in sorted_indices]
-    sorted_rec_results = list(self.text_rec_model(sorted_sub_images))
-    rec_results = [None] * len(sub_images)
-    for idx, rec_result in zip(sorted_indices, sorted_rec_results): rec_results[idx] = rec_result
-    return [{
-        "rec_texts": [r["rec_text"] for r in rec_results],
-        "rec_scores": [r["rec_score"] for r in rec_results]
-    }]
+  image = cv2.imread(input).astype(np.uint8)
+  det_result = next(iter(self.text_det_model([image])))
+  dt_polys = self._sort_boxes(det_result["dt_polys"])
+  sub_images = list(self._crop_by_polys(image, dt_polys))
+  rec_results = list(self.text_rec_model(sub_images))
+  return [{
+      "rec_texts": [r["rec_text"] for r in rec_results],
+      "rec_scores": [r["rec_score"] for r in rec_results]
+  }]
 
 def ocr_inf(img): return list(predict(ocr.paddlex_pipeline._pipeline, img))[0]
 
