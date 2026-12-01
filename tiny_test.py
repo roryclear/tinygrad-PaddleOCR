@@ -3,6 +3,7 @@ import inspect
 import numpy as np
 from typing import Union, List
 import cv2
+from paddlex.inference.common.batch_sampler.image_batch_sampler import ImgBatch
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -11,6 +12,54 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False
 )
+
+def sample(self, inputs):
+    if not isinstance(inputs, list):
+        inputs = [inputs]
+
+    batch = ImgBatch()
+    for input in inputs:
+        if isinstance(input, np.ndarray):
+            batch.append(input, None, None, None)
+            if len(batch) == self.batch_size:
+                yield batch
+                batch = ImgBatch()
+        elif isinstance(input, str):
+            suffix = input.split(".")[-1].lower()
+            if suffix in self.PDF_SUFFIX:
+                file_path = (
+                    self._download_from_url(input)
+                    if input.startswith("http")
+                    else input
+                )
+                doc = self.pdf_reader.load(file_path)
+                page_count = len(doc)
+                for page_idx, page_img in enumerate(self.pdf_reader.read(doc)):
+                    batch.append(page_img, file_path, page_idx, page_count)
+                    if len(batch) == self.batch_size:
+                        yield batch
+                        batch = ImgBatch()
+            elif suffix in self.IMG_SUFFIX:
+                file_path = (
+                    self._download_from_url(input)
+                    if input.startswith("http")
+                    else input
+                )
+                if suffix in self.TIFF_SUFFIX:
+                    img = self.tiff_reader.load(file_path)
+                    page_count = getattr(img, "n_frames", 1)
+                    for page_idx, page_img in enumerate(self.tiff_reader.read(img)):
+                        batch.append(page_img, file_path, page_idx, page_count)
+                        if len(batch) == self.batch_size:
+                            yield batch
+                            batch = ImgBatch()
+                else:
+                    batch.append(file_path, file_path, None, None)
+                    if len(batch) == self.batch_size:
+                        yield batch
+                        batch = ImgBatch()
+    if len(batch) > 0:
+        yield batch
 
 def process(self, batch_data: List[Union[str, np.ndarray]],):
   batch_raw_imgs = [self.pre_tfs["Read"].read(img) for img in batch_data.instances]
@@ -35,8 +84,7 @@ def process(self, batch_data: List[Union[str, np.ndarray]],):
   return polys
 
 def apply(self, input):
-  #print(inspect.getsource(self.batch_sampler.sample))
-  batches = self.batch_sampler.sample(input)
+  batches = sample(self.batch_sampler, input)
   for batch_data in batches:
     pred = process(self, batch_data)
     return pred[0]
