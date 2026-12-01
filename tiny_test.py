@@ -42,9 +42,6 @@ def convert_points_to_boxes(dt_polys: list) -> np.ndarray:
 def predict(
     self,
     input: Union[str, List[str], np.ndarray, List[np.ndarray]],
-    use_doc_orientation_classify: Optional[bool] = None,
-    use_doc_unwarping: Optional[bool] = None,
-    use_textline_orientation: Optional[bool] = None,
     text_det_limit_side_len: Optional[int] = None,
     text_det_limit_type: Optional[str] = None,
     text_det_max_side_limit: Optional[int] = None,
@@ -54,33 +51,6 @@ def predict(
     text_rec_score_thresh: Optional[float] = None,
     return_word_box: Optional[bool] = None,
 ) -> OCRResult:
-    """
-    Predict OCR results based on input images or arrays with optional preprocessing steps.
-
-    Args:
-        input (Union[str, list[str], np.ndarray, list[np.ndarray]]): Input image of pdf path(s) or numpy array(s).
-        use_doc_orientation_classify (Optional[bool]): Whether to use document orientation classification.
-        use_doc_unwarping (Optional[bool]): Whether to use document unwarping.
-        use_textline_orientation (Optional[bool]): Whether to use textline orientation prediction.
-        text_det_limit_side_len (Optional[int]): Maximum side length for text detection.
-        text_det_limit_type (Optional[str]): Type of limit to apply for text detection.
-        text_det_max_side_limit (Optional[int]): Maximum side length for text detection.
-        text_det_thresh (Optional[float]): Threshold for text detection.
-        text_det_box_thresh (Optional[float]): Threshold for text detection boxes.
-        text_det_unclip_ratio (Optional[float]): Ratio for unclipping text detection boxes.
-        text_rec_score_thresh (Optional[float]): Score threshold for text recognition.
-        return_word_box (Optional[bool]): Whether to return word boxes along with recognized texts.
-    Returns:
-        OCRResult: Generator yielding OCR results for each input image.
-    """
-
-    model_settings = self.get_model_settings(
-        use_doc_orientation_classify, use_doc_unwarping, use_textline_orientation
-    )
-
-    if not self.check_model_settings_valid(model_settings):
-        yield {"error": "the input params for model settings are invalid!"}
-
     text_det_params = self.get_text_det_params(
         text_det_limit_side_len,
         text_det_limit_type,
@@ -98,16 +68,7 @@ def predict(
     for _, batch_data in enumerate(self.batch_sampler(input)):
         image_arrays = self.img_reader(batch_data.instances)
 
-        if model_settings["use_doc_preprocessor"]:
-            doc_preprocessor_results = list(
-                self.doc_preprocessor_pipeline(
-                    image_arrays,
-                    use_doc_orientation_classify=use_doc_orientation_classify,
-                    use_doc_unwarping=use_doc_unwarping,
-                )
-            )
-        else:
-            doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
+        doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
 
         doc_preprocessor_images = [
             item["output_img"] for item in doc_preprocessor_results
@@ -127,7 +88,6 @@ def predict(
                 "page_index": page_index,
                 "doc_preprocessor_res": doc_preprocessor_res,
                 "dt_polys": dt_polys,
-                "model_settings": model_settings,
                 "text_det_params": text_det_params,
                 "text_type": self.text_type,
                 "text_rec_score_thresh": text_rec_score_thresh,
@@ -177,21 +137,7 @@ def predict(
                 all_subs_of_imgs.extend(filtered_subs)
                 chunk_indices.append(chunk_indices[-1] + len(filtered_subs))
 
-            # use textline orientation model
-            if model_settings["use_textline_orientation"]:
-                angles = [
-                    int(
-                        np.asarray(
-                            textline_angle_info["class_ids"], dtype=np.int64
-                        ).ravel()[0]
-                    )
-                    for textline_angle_info in self.textline_orientation_model(
-                        all_subs_of_imgs
-                    )
-                ]
-                all_subs_of_imgs = self.rotate_image(all_subs_of_imgs, angles)
-            else:
-                angles = [-1] * len(all_subs_of_imgs)
+            angles = [-1] * len(all_subs_of_imgs)
             for i, idx in enumerate(indices):
                 res = results[idx]
                 res["textline_orientation_angles"] = angles[
