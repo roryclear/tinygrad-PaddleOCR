@@ -34,17 +34,15 @@ def process(self, batch_data: List[Union[str, np.ndarray]],):
   )
   return polys
 
-def apply(self, input):  
+def apply(self, input):
   batches = self.batch_sampler(input)
-
   for batch_data in batches:
     pred = process(self, batch_data)
-    yield self.result_class({"dt_polys": pred[0]})
+    return pred[0]
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
-  det_result = list(apply(self.text_det_model, [image]))[0]
-  dt_polys = self._sort_boxes(det_result["dt_polys"])
+  dt_polys = self._sort_boxes(apply(self.text_det_model, image))
   sub_images = list(self._crop_by_polys(image, dt_polys))
   rec_results = list(self.text_rec_model(sub_images))
   return [r["rec_text"] for r in rec_results]
