@@ -1,7 +1,7 @@
 from paddleocr import PaddleOCR
 import inspect
 import numpy as np
-from typing import Union, List, Optional
+from typing import Union, List
 import cv2
 
 ocr = PaddleOCR(
@@ -12,10 +12,10 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
-  det_result = list(self.text_det_model([image]))[0]
+  det_result = list(self.text_det_model.apply([image]))[0]
+  #print(inspect.getsource(self.text_det_model.__call__))
   dt_polys = self._sort_boxes(det_result["dt_polys"])
   sub_images = list(self._crop_by_polys(image, dt_polys))
   rec_results = list(self.text_rec_model(sub_images))
