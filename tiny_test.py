@@ -13,15 +13,11 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def sample(inputs):
-    inputs = [inputs]
+def sample(input):
     batch = ImgBatch()
-    for input in inputs:
-        batch.append(input, None, None, None)
-        yield batch
-        batch = ImgBatch()
-    if len(batch) > 0:
-        yield batch
+    batch.append(input, None, None, None)
+    yield batch
+    
 
 def process(self, batch_data: List[Union[str, np.ndarray]],):
   batch_raw_imgs = [self.pre_tfs["Read"].read(img) for img in batch_data.instances]
