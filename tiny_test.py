@@ -2,7 +2,6 @@ from paddleocr import PaddleOCR
 import inspect
 import numpy as np
 from typing import Union, List, Optional
-from paddleocr._api_client.results import OCRResult
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -12,46 +11,12 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def convert_points_to_boxes(dt_polys: list) -> np.ndarray:
-    """
-    Converts a list of polygons to a numpy array of bounding boxes.
-
-    Args:
-        dt_polys (list): A list of polygons, where each polygon is represented
-                        as a list of (x, y) points.
-
-    Returns:
-        np.ndarray: A numpy array of bounding boxes, where each box is represented
-                    as [left, top, right, bottom].
-                    If the input list is empty, returns an empty numpy array.
-    """
-
-    if len(dt_polys) > 0:
-        dt_polys_tmp = dt_polys.copy()
-        dt_polys_tmp = np.array(dt_polys_tmp)
-        boxes_left = np.min(dt_polys_tmp[:, :, 0], axis=1)
-        boxes_right = np.max(dt_polys_tmp[:, :, 0], axis=1)
-        boxes_top = np.min(dt_polys_tmp[:, :, 1], axis=1)
-        boxes_bottom = np.max(dt_polys_tmp[:, :, 1], axis=1)
-        dt_boxes = np.array([boxes_left, boxes_top, boxes_right, boxes_bottom])
-        dt_boxes = dt_boxes.T
-    else:
-        dt_boxes = np.array([])
-    return dt_boxes
-
-def predict(
-    self,
-    input: Union[str, List[str], np.ndarray, List[np.ndarray]],
-    text_rec_score_thresh: Optional[float] = None,
-    return_word_box: Optional[bool] = None,
-) -> OCRResult:
-    if text_rec_score_thresh is None:
-        text_rec_score_thresh = self.text_rec_score_thresh
-    if return_word_box is None:
-        return_word_box = self.return_word_box
+def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
+    text_rec_score_thresh = 0
 
     for _, batch_data in enumerate(self.batch_sampler(input)):
         image_arrays = self.img_reader(batch_data.instances)
+
 
         doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
 
