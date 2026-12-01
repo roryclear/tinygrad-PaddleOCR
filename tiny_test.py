@@ -13,37 +13,29 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def sample(input):
-    batch = ImgBatch()
-    batch.append(input, None, None, None)
-    return batch
-    
-
-def process(self, batch_data: List[Union[str, np.ndarray]],):
-  batch_raw_imgs = [self.pre_tfs["Read"].read(img) for img in batch_data.instances]
-  batch_imgs, batch_shapes = self.pre_tfs["Resize"](
-      imgs=batch_raw_imgs,
-      limit_side_len=self.limit_side_len,
-      limit_type=self.limit_type,
-      max_side_limit=(self.max_side_limit),
-  )
-  batch_imgs = self.pre_tfs["Normalize"](imgs=batch_imgs)
-  batch_imgs = self.pre_tfs["ToCHW"](imgs=batch_imgs)
-  x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
-
-  batch_preds = self.runner(x=x)
-  polys, _ = self.post_op(
-      batch_preds,
-      batch_shapes,
-      thresh=self.thresh,
-      box_thresh=self.box_thresh,
-      unclip_ratio=self.unclip_ratio,
-  )
-  return polys
+def process(self, data):
+    batch_raw_imgs = [data]
+    batch_imgs, batch_shapes = self.pre_tfs["Resize"](
+        imgs=batch_raw_imgs,
+        limit_side_len=self.limit_side_len,
+        limit_type=self.limit_type,
+        max_side_limit=self.max_side_limit,
+    )
+    batch_imgs = self.pre_tfs["Normalize"](imgs=batch_imgs)
+    batch_imgs = self.pre_tfs["ToCHW"](imgs=batch_imgs)
+    x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
+    batch_preds = self.runner(x=x)
+    polys, _ = self.post_op(
+        batch_preds,
+        batch_shapes,
+        thresh=self.thresh,
+        box_thresh=self.box_thresh,
+        unclip_ratio=self.unclip_ratio,
+    )
+    return polys
 
 def apply(self, input):
-  batches = sample(input)
-  pred = process(self, batches)
+  pred = process(self, input)
   return pred[0]
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
