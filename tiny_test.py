@@ -15,7 +15,7 @@ ocr = PaddleOCR(
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
-  det_result = next(iter(self.text_det_model([image])))
+  det_result = list(self.text_det_model([image]))[0]
   dt_polys = self._sort_boxes(det_result["dt_polys"])
   sub_images = list(self._crop_by_polys(image, dt_polys))
   rec_results = list(self.text_rec_model(sub_images))
