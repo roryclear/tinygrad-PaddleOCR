@@ -14,9 +14,7 @@ ocr = PaddleOCR(
 )
 
 def sample(inputs):
-    if not isinstance(inputs, list):
-        inputs = [inputs]
-
+    inputs = [inputs]
     batch = ImgBatch()
     for input in inputs:
         batch.append(input, None, None, None)
