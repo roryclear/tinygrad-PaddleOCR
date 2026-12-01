@@ -7,12 +7,15 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False
 )
-result = list(ocr.predict_iter('zonda.jpg'))[0]
+
+def ocr_inf(img): return list(ocr.paddlex_pipeline.predict(img))[0]
+
+result = ocr_inf('zonda.jpg')
 print(result.json["res"]["rec_texts"])
 assert result.json["res"]["rec_texts"] == ['沪A·911M5', '粤Z·82H8港', '3', 'AUTO', 'AG', 'GESPOT']
-result = list(ocr.predict_iter('f1.jpg'))[0]
+result = ocr_inf('f1.jpg')
 print(result.json["res"]["rec_texts"])
 assert result.json["res"]["rec_texts"] == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
-result = list(ocr.predict_iter('tiguan.png'))[0]
+result = ocr_inf('tiguan.png')
 print(result.json["res"]["rec_texts"])
 assert result.json["res"]["rec_texts"] == ['AK64 DMV']
