@@ -1,1 +1,1 @@
-# tinygrad-EasyOCR
+# tinygrad-PaddleOCR
