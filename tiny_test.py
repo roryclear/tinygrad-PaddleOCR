@@ -1,4 +1,5 @@
 from paddleocr import PaddleOCR
+import inspect
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -8,7 +9,7 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def ocr_inf(img): return list(ocr.paddlex_pipeline.predict(img))[0]
+def ocr_inf(img): return list(ocr.paddlex_pipeline._pipeline.predict(img))[0]
 
 result = ocr_inf('zonda.jpg')
 print(result.json["res"]["rec_texts"])
