@@ -12,11 +12,35 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
+def process(self, batch_data: List[Union[str, np.ndarray]],):
+    batch_raw_imgs = self.pre_tfs["Read"](imgs=batch_data.instances)
+    batch_imgs, batch_shapes = self.pre_tfs["Resize"](
+        imgs=batch_raw_imgs,
+        limit_side_len=self.limit_side_len,
+        limit_type=self.limit_type,
+        max_side_limit=(self.max_side_limit),
+    )
+    batch_imgs = self.pre_tfs["Normalize"](imgs=batch_imgs)
+    batch_imgs = self.pre_tfs["ToCHW"](imgs=batch_imgs)
+    x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
+
+    batch_preds = self.runner(x=x)
+    polys, _ = self.post_op(
+        batch_preds,
+        batch_shapes,
+        thresh=self.thresh,
+        box_thresh=self.box_thresh,
+        unclip_ratio=self.unclip_ratio,
+    )
+    return {
+        "dt_polys": polys,
+    }
+
 def apply(self, input):  
   batches = self.batch_sampler(input)
 
   for batch_data in batches:
-    pred = self.process(batch_data)
+    pred = process(self, batch_data)
     item = {}
     for k, v in pred.items(): item[k] = v[0]
     yield self.result_class(item) 
