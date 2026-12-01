@@ -13,7 +13,7 @@ ocr = PaddleOCR(
 )
 
 def process(self, batch_data: List[Union[str, np.ndarray]],):
-  batch_raw_imgs = self.pre_tfs["Read"](imgs=batch_data.instances)
+  batch_raw_imgs = [self.pre_tfs["Read"].read(img) for img in batch_data.instances]
   batch_imgs, batch_shapes = self.pre_tfs["Resize"](
       imgs=batch_raw_imgs,
       limit_side_len=self.limit_side_len,
