@@ -55,9 +55,7 @@ def predict(
 
         doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
 
-        doc_preprocessor_images = [
-            item["output_img"] for item in doc_preprocessor_results
-        ]
+        doc_preprocessor_images = [item["output_img"] for item in doc_preprocessor_results]
 
         det_results = list(self.text_det_model(doc_preprocessor_images))
 
@@ -93,19 +91,13 @@ def predict(
             }
             for img_id, sub_img in enumerate(all_subs_of_img)
         ]
-        sorted_subs_info = sorted(
-            sub_img_info_list, key=lambda x: x["sub_img_ratio"]
-        )
-        sorted_subs_of_img = [
-            all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
-        ]
-        for i, rec_res in enumerate(
-            self.text_rec_model(
-                sorted_subs_of_img, return_word_box=return_word_box
-            )
+        sorted_subs_info = sorted(sub_img_info_list, key=lambda x: x["sub_img_ratio"])
+        sorted_subs_of_img = [all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info]
+        for i, rec_res in enumerate(self.text_rec_model(sorted_subs_of_img)
         ):
             sub_img_id = sorted_subs_info[i]["sub_img_id"]
             sub_img_info_list[sub_img_id]["rec_res"] = rec_res
+
         for sno in range(len(sub_img_info_list)):
             rec_res = sub_img_info_list[sno]["rec_res"]
             if rec_res["rec_score"] >= text_rec_score_thresh:
