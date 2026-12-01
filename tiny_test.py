@@ -16,7 +16,7 @@ ocr = PaddleOCR(
 def sample(input):
     batch = ImgBatch()
     batch.append(input, None, None, None)
-    yield batch
+    return batch
     
 
 def process(self, batch_data: List[Union[str, np.ndarray]],):
@@ -43,9 +43,8 @@ def process(self, batch_data: List[Union[str, np.ndarray]],):
 
 def apply(self, input):
   batches = sample(input)
-  for batch_data in batches:
-    pred = process(self, batch_data)
-    return pred[0]
+  pred = process(self, batches)
+  return pred[0]
 
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
