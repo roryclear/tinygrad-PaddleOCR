@@ -54,7 +54,7 @@ def process(self, data):
     )
     batch_imgs = norm(imgs=batch_imgs)
     batch_imgs = [img.transpose((2, 0, 1)) for img in batch_imgs]
-    x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
+    x = [np.stack(batch_imgs, axis=0).astype(dtype=np.float32, copy=False)]
     batch_preds = self.runner(x=x)
     polys, _ = self.post_op(
         batch_preds,
