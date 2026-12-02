@@ -30,39 +30,12 @@ def sample(inputs):
         batch = ImgBatch()
     if len(batch) > 0: yield batch
 
-def process(
-    self,
-    batch_data,
-    limit_side_len: Optional[int] = None,
-    limit_type: Optional[str] = None,
-    thresh: Optional[float] = None,
-    box_thresh: Optional[float] = None,
-    unclip_ratio: Optional[float] = None,
-    max_side_limit: Optional[int] = None,
-):
+def process(self, batch_data,):  
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
     images = [Image.fromarray(img) for img in batch_raw_imgs]
-
-    model_inputs = self.preprocess_images(
-        images=images,
-        limit_side_len=(
-            limit_side_len if limit_side_len is not None else self.limit_side_len
-        ),
-        limit_type=limit_type if limit_type is not None else self.limit_type,
-        max_side_limit=(
-            max_side_limit if max_side_limit is not None else self.max_side_limit
-        ),
-    )
+    model_inputs = self.preprocess_images(images=images, limit_side_len=64, limit_type="min", max_side_limit=4000)
     outputs = self.forward(model_inputs)
-    polys, _ = self.postprocess(
-        outputs,
-        threshold=thresh if thresh is not None else self.thresh,
-        target_sizes=model_inputs["target_sizes"],
-        box_threshold=box_thresh if box_thresh is not None else self.box_thresh,
-        unclip_ratio=(
-            unclip_ratio if unclip_ratio is not None else self.unclip_ratio
-        ),
-    )
+    polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
     return {"dt_polys": polys,}
 
