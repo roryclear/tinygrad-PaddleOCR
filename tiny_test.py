@@ -20,6 +20,23 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
+def model_apply(self, input, **kwargs):
+    batches = self.batch_sampler(input)
+    for batch_data in batches:
+        input_paths = getattr(batch_data, "input_paths", None)
+        pred = self.process(batch_data, **kwargs)
+        first_val = next(iter(pred.values()), None)
+        n = len(first_val) if isinstance(first_val, list) else 1
+        for idx in range(n):
+            item = {}
+            for k, v in pred.items():
+                if isinstance(v, list) and idx < len(v):
+                    item[k] = v[idx]
+                else:
+                    item[k] = v
+            if input_paths and idx < len(input_paths):
+                item["input_path"] = input_paths[idx]
+            yield self.result_class(item)
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
@@ -27,8 +44,7 @@ def predict(self, input):
     text_rec_score_thresh = 0
     image = read(input)
 
-
-    det_results = list(self.text_det_model.apply([image]))
+    det_results = list(model_apply(self.text_det_model, [image]))
     dt_polys_list = [det_results[0]["dt_polys"]]
     dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
