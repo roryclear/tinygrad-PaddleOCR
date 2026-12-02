@@ -24,13 +24,9 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def _prepare_images_structure(self, images,):
-    images = self.fetch_images(images)
-    return make_flat_list_of_images(images, expected_ndims=3)
-
 def preprocess(self, images, *args, **kwargs,):
     kwargs = {'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'do_convert_rgb': True, 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': None, 'do_center_crop': None, 'data_format': None, 'input_data_format': None, 'device': None, 'disable_grouping': None, 'image_seq_length': None, 'size': SizeDict(height=960, width=960, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'crop_size': None, 'pad_size': None, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
-    images = _prepare_images_structure(self, images)
+    images = make_flat_list_of_images([images], expected_ndims=3)
     images = self.process_image(images[0])
     return self._preprocess([images], *args, **kwargs)
 
