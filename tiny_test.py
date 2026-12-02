@@ -20,13 +20,15 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
+
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
     text_det_params = {'limit_side_len': 64, 'limit_type': 'min', 'thresh': 0.3, 'max_side_limit': 4000, 'box_thresh': 0.6, 'unclip_ratio': 1.5}
     text_rec_score_thresh = 0
     image = read(input)
 
-    det_results = list(self.text_det_model([image]))
+
+    det_results = list(self.text_det_model.apply([image]))
     dt_polys_list = [det_results[0]["dt_polys"]]
     dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
