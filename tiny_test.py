@@ -40,21 +40,18 @@ def resize_img(img,):
   img, [ratio_h, ratio_w] = resize_image(img)
   return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
-def infer(self, x):
-    for input_, input_handle in zip(x, self.input_handles):
-      input_handle.reshape(input_.shape)
-      input_handle.copy_from_cpu(input_)
-    self.predictor.run()
-    outputs = [o.copy_to_cpu() for o in self.output_handles]
-    return outputs
-
 def process(self, data):
   img, shape = resize_img(data)
   img = norm(img=img)
   img = [img.transpose((2, 0, 1))]
   x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
   x = list(map(np.ascontiguousarray, x))
-  batch_preds = infer(self.runner.infer, x)
+
+  for input_, input_handle in zip(x, self.runner.infer.input_handles):
+    input_handle.reshape(input_.shape)
+    input_handle.copy_from_cpu(input_)
+  self.runner.infer.predictor.run()
+  batch_preds = [o.copy_to_cpu() for o in self.runner.infer.output_handles]
 
   polys, _ = self.post_op(
       batch_preds,
