@@ -72,7 +72,7 @@ def model_apply(self, input):
         input_paths = getattr(batch_data, "input_paths", None)
         pred = process(self, batch_data)
         item = {}
-        for k, v in pred.items(): item[k] = v[0]
+        item["dt_polys"] = pred["dt_polys"][0]
         item["input_path"] = input_paths[0]
         yield self.result_class(item)
 
