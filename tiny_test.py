@@ -157,8 +157,6 @@ def process_image(image):
 def _preprocess( # todo next
     self,
     images: list["torch.Tensor"],
-    do_resize: bool,
-    size: SizeDict,
     resample,
     do_rescale: bool,
     rescale_factor: float,
@@ -170,39 +168,23 @@ def _preprocess( # todo next
     max_side_limit: int,
     disable_grouping: bool | None,
     return_tensors,
-    **kwargs,
 ):
     target_sizes = []
-
-    # Group images by their original spatial shape to enable batched resizing (optimization for efficiency)
-    # [Key Change] Unlike the original implementation, we now track target shapes for each original shape group
     grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=disable_grouping)
-    # Store resized image batches mapped to their original shape keys
     resized_images_grouped = {}
-    # [Key Change] Core addition: Mapping from original image shape to target resize shape
-    # This dict ensures consistent target shape handling across all subsequent operations (resize/processing)
     target_shape_per_shape = {}
     for shape, stacked_images in grouped_images.items():
-        if do_resize:
-            resize_size, target_shape = self.get_image_size(
-                stacked_images[0], limit_side_len, limit_type, max_side_limit
-            )
-            target_shape_per_shape[shape] = target_shape
-            stacked_images = self.resize(image=stacked_images.float(), size=resize_size, resample=resample)
+        resize_size, target_shape = self.get_image_size(stacked_images[0], limit_side_len, limit_type, max_side_limit)
+        target_shape_per_shape[shape] = target_shape
+        stacked_images = self.resize(image=stacked_images.float(), size=resize_size, resample=resample)
         resized_images_grouped[shape] = stacked_images
 
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
-    if do_resize:
-        target_sizes = [target_shape_per_shape[grouped_images_index[i][0]] for i in range(len(images))]
-
-    # Group images by size for further processing
+    target_sizes = [target_shape_per_shape[grouped_images_index[0][0]]]
     grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=disable_grouping)
     processed_images_grouped = {}
     for shape, stacked_images in grouped_images.items():
-        stacked_images = self.rescale_and_normalize(
-            stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std
-        )
-        # BGR to RGB conversion
+        stacked_images = self.rescale_and_normalize(stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
         stacked_images = stacked_images[:, [2, 1, 0], :, :]
         processed_images_grouped[shape] = stacked_images
 
@@ -214,7 +196,7 @@ def _preprocess( # todo next
     )
 
 def preprocess(self, image, *args, **kwargs,):
-    kwargs = {'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'do_convert_rgb': True, 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': None, 'do_center_crop': None, 'data_format': None, 'input_data_format': None, 'device': None, 'disable_grouping': None, 'image_seq_length': None, 'size': SizeDict(height=960, width=960, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'crop_size': None, 'pad_size': None, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
+    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'disable_grouping': None, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
     images = process_image(image)
     return _preprocess(self, [images], *args, **kwargs)
 
