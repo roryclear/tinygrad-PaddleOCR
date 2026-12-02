@@ -20,11 +20,11 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def model_apply(self, input, **kwargs):
+def model_apply(self, input):
     batches = self.batch_sampler(input)
     for batch_data in batches:
         input_paths = getattr(batch_data, "input_paths", None)
-        pred = self.process(batch_data, **kwargs)
+        pred = self.process(batch_data)
         first_val = next(iter(pred.values()), None)
         n = len(first_val) if isinstance(first_val, list) else 1
         for idx in range(n):
