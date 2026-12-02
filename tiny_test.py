@@ -1,6 +1,7 @@
 from paddleocr import PaddleOCR
 from typing import Union
 import numpy as np
+import inspect
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -12,7 +13,7 @@ ocr = PaddleOCR(
 )
 
 def ocr_inf(img: Union[str, np.ndarray]):
-  result = ocr.predict(input=img)
+  result = list(ocr.predict_iter(input=img))
   data = result[0].json
   if "res" in data: data = data["res"]
   return data["rec_texts"]
