@@ -96,13 +96,8 @@ def predict(
     filtered_subs = []
     filtered_polys = []
     for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
-        if (
-            sub_img.size > 0
-            and sub_img.shape[0] > 0
-            and sub_img.shape[1] > 0
-        ):
-            filtered_subs.append(sub_img)
-            filtered_polys.append(poly)
+        filtered_subs.append(sub_img)
+        filtered_polys.append(poly)
     dt_polys_list[0] = filtered_polys
     results[0]["dt_polys"] = filtered_polys
     all_subs_of_imgs.extend(filtered_subs)
