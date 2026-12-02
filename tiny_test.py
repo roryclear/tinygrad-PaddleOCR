@@ -3,7 +3,6 @@ import inspect
 import numpy as np
 from typing import Union, List
 import cv2
-from paddlex.inference.common.batch_sampler.image_batch_sampler import ImgBatch
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -44,26 +43,22 @@ def resize_img(img,):
   img, [ratio_h, ratio_w] = resize_image(img)
   return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
-
-
-def resize(imgs):
-    resize_imgs, img_shapes = [], []
-    for ori_img in imgs:
-        img, shape = resize_img(ori_img)
-        resize_imgs.append(img)
-        img_shapes.append(shape)
-    return resize_imgs, img_shapes
+def resize(img):
+  resize_imgs, img_shapes = [], []
+  img, shape = resize_img(img)
+  resize_imgs.append(img)
+  img_shapes.append(shape)
+  return resize_imgs, img_shapes
 
 def process(self, data):
-    batch_raw_imgs = [data]
-    batch_imgs, batch_shapes = resize(imgs=batch_raw_imgs)
-    batch_imgs = norm(imgs=batch_imgs)
-    batch_imgs = [img.transpose((2, 0, 1)) for img in batch_imgs]
-    x = [np.stack(batch_imgs, axis=0).astype(dtype=np.float32, copy=False)]
+    img, shapes = resize(img=data)
+    img = norm(imgs=img)
+    img = [img.transpose((2, 0, 1)) for img in img]
+    x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
     batch_preds = self.runner(x=x)
     polys, _ = self.post_op(
         batch_preds,
-        batch_shapes,
+        shapes,
         thresh=self.thresh,
         box_thresh=self.box_thresh,
         unclip_ratio=self.unclip_ratio,
