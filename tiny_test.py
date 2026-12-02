@@ -3,6 +3,7 @@ import inspect
 import numpy as np
 from typing import Union, List
 import cv2
+from paddlex.inference.models.runners.utils import sort_inputs
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -40,21 +41,26 @@ def resize_img(img,):
   img, [ratio_h, ratio_w] = resize_image(img)
   return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
+def runner(self, x):
+  x = sort_inputs(x, ['x'])
+  x = list(map(np.ascontiguousarray, x))
+  pred = self.infer(x)
+  return pred
 
 def process(self, data):
-    img, shape = resize_img(data)
-    img = norm(img=img)
-    img = [img.transpose((2, 0, 1))]
-    x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
-    batch_preds = self.runner(x=x)
-    polys, _ = self.post_op(
-        batch_preds,
-        [shape],
-        thresh=self.thresh,
-        box_thresh=self.box_thresh,
-        unclip_ratio=self.unclip_ratio,
-    )
-    return polys
+  img, shape = resize_img(data)
+  img = norm(img=img)
+  img = [img.transpose((2, 0, 1))]
+  x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
+  batch_preds = runner(self.runner, x=x)
+  polys, _ = self.post_op(
+      batch_preds,
+      [shape],
+      thresh=self.thresh,
+      box_thresh=self.box_thresh,
+      unclip_ratio=self.unclip_ratio,
+  )
+  return polys
 
 def apply(self, input):
   pred = process(self, input)
