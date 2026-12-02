@@ -66,6 +66,9 @@ def apply(self, input):
 def predict(self, input: Union[str, List[str], np.ndarray, List[np.ndarray]]):
   image = cv2.imread(input).astype(np.uint8)
   dt_polys = self._sort_boxes(apply(self.text_det_model, image))
+  #for i, poly in enumerate(dt_polys):
+  #  crop = self._crop_by_polys(image, [poly])[0]
+  #  cv2.imwrite(f"poly_{i}.png", crop)
   sub_images = list(self._crop_by_polys(image, dt_polys))
   rec_results = list(self.text_rec_model(sub_images))
   return [r["rec_text"] for r in rec_results]
