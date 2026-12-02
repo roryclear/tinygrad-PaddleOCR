@@ -20,7 +20,7 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def predict(self, inputs):
+def predict(self, input):
 
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
     
