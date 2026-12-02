@@ -20,34 +20,12 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def predict(
-    self,
-    input,
-    use_doc_orientation_classify: Optional[bool] = None,
-    use_doc_unwarping: Optional[bool] = None,
-    use_textline_orientation: Optional[bool] = None,
-    text_det_limit_side_len: Optional[int] = None,
-    text_det_limit_type: Optional[str] = None,
-    text_det_max_side_limit: Optional[int] = None,
-    text_det_thresh: Optional[float] = None,
-    text_det_box_thresh: Optional[float] = None,
-    text_det_unclip_ratio: Optional[float] = None,
-    text_rec_score_thresh: Optional[float] = None,
-    return_word_box: Optional[bool] = None,
-):
+def predict(self, inputs):
 
-    model_settings = self.get_model_settings(
-        use_doc_orientation_classify, use_doc_unwarping, use_textline_orientation
-    )
+    model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
+    
+    text_det_params = {'limit_side_len': 64, 'limit_type': 'min', 'thresh': 0.3, 'max_side_limit': 4000, 'box_thresh': 0.6, 'unclip_ratio': 1.5}
 
-    text_det_params = self.get_text_det_params(
-        text_det_limit_side_len,
-        text_det_limit_type,
-        text_det_max_side_limit,
-        text_det_thresh,
-        text_det_box_thresh,
-        text_det_unclip_ratio,
-    )
 
     text_rec_score_thresh = 0
     image_arrays = [read(input)]
@@ -55,9 +33,7 @@ def predict(
     doc_preprocessor_images = [item["output_img"] for item in doc_preprocessor_results]
 
     det_results = list(self.text_det_model(doc_preprocessor_images))
-
-    dt_polys_list = [item["dt_polys"] for item in det_results]
-
+    dt_polys_list = [det_results[0]["dt_polys"]]
     dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
     results = [
@@ -70,7 +46,7 @@ def predict(
             "text_det_params": text_det_params,
             "text_type": self.text_type,
             "text_rec_score_thresh": text_rec_score_thresh,
-            "return_word_box": return_word_box,
+            "return_word_box": False,
             "rec_texts": [],
             "rec_scores": [],
             "rec_polys": [],
@@ -104,9 +80,7 @@ def predict(
     res["textline_orientation_angles"] = angles[chunk_indices[0] : chunk_indices[1]]
 
     # TODO: Process all sub-images in the batch together
-    all_subs_of_img = all_subs_of_imgs[
-        chunk_indices[0] : chunk_indices[1]
-    ]
+    all_subs_of_img = all_subs_of_imgs[chunk_indices[0] : chunk_indices[1]]
     res = results[0]
     dt_polys = dt_polys_list[0]
     sub_img_info_list = [
