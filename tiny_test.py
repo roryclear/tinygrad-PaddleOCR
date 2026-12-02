@@ -13,7 +13,7 @@ ocr = PaddleOCR(
 )
 
 def ocr_inf(img: Union[str, np.ndarray]):
-  result = list(ocr.paddlex_pipeline.predict(input=img))
+  result = list(ocr.paddlex_pipeline._pipeline.predict(input=img))
   data = result[0].json
   if "res" in data: data = data["res"]
   return data["rec_texts"]
