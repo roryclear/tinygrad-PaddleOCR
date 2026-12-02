@@ -43,22 +43,17 @@ def resize_img(img,):
   img, [ratio_h, ratio_w] = resize_image(img)
   return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
-def resize(img):
-  resize_imgs, img_shapes = [], []
-  img, shape = resize_img(img)
-  resize_imgs.append(img)
-  img_shapes.append(shape)
-  return resize_imgs, img_shapes
 
 def process(self, data):
-    img, shapes = resize(img=data)
+    img, shape = resize_img(data)
+    img = [img]
     img = norm(imgs=img)
-    img = [img.transpose((2, 0, 1)) for img in img]
+    img = [img[0].transpose((2, 0, 1))]
     x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
     batch_preds = self.runner(x=x)
     polys, _ = self.post_op(
         batch_preds,
-        shapes,
+        [shape],
         thresh=self.thresh,
         box_thresh=self.box_thresh,
         unclip_ratio=self.unclip_ratio,
