@@ -21,7 +21,6 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-
 def process(self, batch_data,):  
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
@@ -29,11 +28,7 @@ def process(self, batch_data,):
     outputs = self.forward(model_inputs)
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
-    return {"dt_polys": polys,}
-
-def model_apply(self, input):
-    pred = process(self, [input])
-    return pred["dt_polys"][0]
+    return polys[0]
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
@@ -41,7 +36,7 @@ def predict(self, input):
     text_rec_score_thresh = 0
     image = read(input)
 
-    det_results = model_apply(self.text_det_model, image)
+    det_results = process(self.text_det_model, [image])
     dt_polys_list = [self._sort_boxes(det_results)]
 
     results = [
