@@ -61,9 +61,6 @@ def predict(
         use_doc_orientation_classify, use_doc_unwarping, use_textline_orientation
     )
 
-    if not self.check_model_settings_valid(model_settings):
-        yield {"error": "the input params for model settings are invalid!"}
-
     text_det_params = self.get_text_det_params(
         text_det_limit_side_len,
         text_det_limit_type,
@@ -73,11 +70,7 @@ def predict(
         text_det_unclip_ratio,
     )
 
-    if text_rec_score_thresh is None:
-        text_rec_score_thresh = self.text_rec_score_thresh
-    if return_word_box is None:
-        return_word_box = self.return_word_box
-
+    text_rec_score_thresh = 0
     for _, batch_data in enumerate(self.batch_sampler(input)):
         image_arrays = self.img_reader(batch_data.instances)
 
@@ -128,10 +121,6 @@ def predict(
             )
         ]
 
-        if return_word_box:
-            for res in results:
-                res["text_word"] = []
-                res["text_word_region"] = []
 
         indices = list(range(len(doc_preprocessor_images)))
         indices = [idx for idx in indices if len(dt_polys_list[idx]) > 0]
@@ -203,44 +192,27 @@ def predict(
                 ]
                 for i, rec_res in enumerate(
                     self.text_rec_model(
-                        sorted_subs_of_img, return_word_box=return_word_box
+                        sorted_subs_of_img, return_word_box=False
                     )
                 ):
                     sub_img_id = sorted_subs_info[i]["sub_img_id"]
                     sub_img_info_list[sub_img_id]["rec_res"] = rec_res
                 for sno in range(len(sub_img_info_list)):
                     rec_res = sub_img_info_list[sno]["rec_res"]
-                    if rec_res["rec_score"] >= text_rec_score_thresh:
-                        if return_word_box:
-                            word_box_content_list, word_box_list = cal_ocr_word_box(
-                                rec_res["rec_text"][0],
-                                dt_polys[sno],
-                                rec_res["rec_text"][1],
-                            )
-                            res["text_word"].append(word_box_content_list)
-                            res["text_word_region"].append(word_box_list)
-                            res["rec_texts"].append(rec_res["rec_text"][0])
-                        else:
-                            res["rec_texts"].append(rec_res["rec_text"])
-                        res["rec_scores"].append(rec_res["rec_score"])
-                        res["vis_fonts"].append(rec_res["vis_font"])
-                        res["rec_polys"].append(dt_polys[sno])
+                    res["rec_texts"].append(rec_res["rec_text"])
+                    res["rec_scores"].append(rec_res["rec_score"])
+                    res["vis_fonts"].append(rec_res["vis_font"])
+                    res["rec_polys"].append(dt_polys[sno])
         for res in results:
             if self.text_type == "general":
                 rec_boxes = convert_points_to_boxes(res["rec_polys"])
                 res["rec_boxes"] = rec_boxes
-                if return_word_box:
-                    res["text_word_boxes"] = [
-                        convert_points_to_boxes(line)
-                        for line in res["text_word_region"]
-                    ]
             else:
                 res["rec_boxes"] = np.array([])
 
             yield OCRResult(res)
 
 def ocr_inf(img: Union[str, np.ndarray]):
-  print(inspect.getsource(ocr.paddlex_pipeline._pipeline.predict))
   result = list(predict(ocr.paddlex_pipeline._pipeline, input=img))
   data = result[0].json
   if "res" in data: data = data["res"]
