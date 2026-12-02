@@ -3,7 +3,7 @@ from paddlex.inference.pipelines.ocr.result import OCRResult
 from typing import Union, Optional
 from transformers.image_utils import SizeDict
 from collections import UserDict
-from transformers.image_transforms import group_images_by_shape, reorder_images
+from transformers.image_transforms import reorder_images, _get_device_from_images, _iterate_items
 from transformers.utils import TensorType, is_torch_available, _is_tensor_or_array_like
 import numpy as np
 import inspect
@@ -154,6 +154,22 @@ def process_image(image):
     image = image.permute(2, 0, 1)
     return image
 
+def group_images_by_shape(
+    images: Union[list["torch.Tensor"], "torch.Tensor"],
+    *paired_inputs,
+    is_nested: bool = False,
+) -> tuple[dict, ...]:
+    grouped_images_index = {key: (key, 0) for key, _ in _iterate_items(images, is_nested)}
+    grouped_images = {key: img.unsqueeze(0) for key, img in _iterate_items(images, is_nested)}
+    paired_grouped_values = [
+        dict.fromkeys(grouped_images, None)
+        if paired_list is None
+        else {key: [item] for key, item in _iterate_items(paired_list, is_nested)}
+        for paired_list in paired_inputs
+    ]
+
+    return grouped_images, *paired_grouped_values, grouped_images_index
+
 def _preprocess( # todo next
     self,
     images: list["torch.Tensor"],
@@ -166,11 +182,10 @@ def _preprocess( # todo next
     limit_side_len: int,
     limit_type: str,
     max_side_limit: int,
-    disable_grouping: bool | None,
     return_tensors,
 ):
     target_sizes = []
-    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=disable_grouping)
+    grouped_images, grouped_images_index = group_images_by_shape(images)
     resized_images_grouped = {}
     target_shape_per_shape = {}
     for shape, stacked_images in grouped_images.items():
@@ -181,7 +196,7 @@ def _preprocess( # todo next
 
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
     target_sizes = [target_shape_per_shape[grouped_images_index[0][0]]]
-    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=disable_grouping)
+    grouped_images, grouped_images_index = group_images_by_shape(resized_images)
     processed_images_grouped = {}
     for shape, stacked_images in grouped_images.items():
         stacked_images = self.rescale_and_normalize(stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
@@ -196,7 +211,7 @@ def _preprocess( # todo next
     )
 
 def preprocess(self, image, *args, **kwargs,):
-    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'disable_grouping': None, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
+    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
     images = process_image(image)
     return _preprocess(self, [images], *args, **kwargs)
 
