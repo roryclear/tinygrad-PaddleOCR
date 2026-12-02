@@ -21,17 +21,16 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def sample(self, inputs):
+def sample(inputs):
     batch = ImgBatch()
     for input in inputs:
         batch.append(input, None, None, None)
-        if len(batch) == self.batch_size:
-            yield batch
-            batch = ImgBatch()
+        yield batch
+        batch = ImgBatch()
     if len(batch) > 0: yield batch
 
 def model_apply(self, input):
-    batches = sample(self.batch_sampler, input)
+    batches = sample(input)
     for batch_data in batches:
         input_paths = getattr(batch_data, "input_paths", None)
         pred = self.process(batch_data)
