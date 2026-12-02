@@ -47,9 +47,8 @@ def process(self, data):
   x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
   x = list(map(np.ascontiguousarray, x))
 
-  for input_, input_handle in zip(x, self.runner.infer.input_handles):
-    input_handle.reshape(input_.shape)
-    input_handle.copy_from_cpu(input_)
+  self.runner.infer.input_handles[0].reshape(x[0].shape)
+  self.runner.infer.input_handles[0].copy_from_cpu(x[0])
   self.runner.infer.predictor.run()
   batch_preds = [o.copy_to_cpu() for o in self.runner.infer.output_handles]
 
