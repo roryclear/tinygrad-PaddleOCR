@@ -26,8 +26,6 @@ def sample(inputs):
     batch = ImgBatch()
     for input in inputs:
         batch.append(input, None, None, None)
-        yield batch
-        batch = ImgBatch()
     if len(batch) > 0: yield batch
 
 def process(self, batch_data,):  
