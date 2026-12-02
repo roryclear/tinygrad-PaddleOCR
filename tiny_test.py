@@ -27,6 +27,19 @@ def norm(imgs): # todo
 
   return [_norm(img) for img in imgs]
 
+def resize_img(
+    self,
+    img,
+    limit_side_len: Union[int, None],
+    limit_type: Union[str, None],
+    max_side_limit: Union[int, None] = None,
+):
+    src_h, src_w, _ = img.shape
+    img, [ratio_h, ratio_w] = self.resize_image_type0(img, limit_side_len, limit_type, max_side_limit)
+    return img, np.array([src_h, src_w, ratio_h, ratio_w])
+
+
+
 def resize(
     self,
     imgs,
@@ -34,12 +47,10 @@ def resize(
     limit_type: Union[str, None] = None,
     max_side_limit: Union[int, None] = None,
 ):
-    max_side_limit = self.max_side_limit
+    max_side_limit = 4000
     resize_imgs, img_shapes = [], []
     for ori_img in imgs:
-        img, shape = self.resize(
-            ori_img, limit_side_len, limit_type, max_side_limit
-        )
+        img, shape = resize_img(self, ori_img, limit_side_len, limit_type, max_side_limit)
         resize_imgs.append(img)
         img_shapes.append(shape)
     return resize_imgs, img_shapes
