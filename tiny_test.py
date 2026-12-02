@@ -21,10 +21,11 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
+
 def process(self, batch_data,):  
-    batch_raw_imgs = self.read_op(imgs=batch_data)
-    images = [Image.fromarray(img) for img in batch_raw_imgs]
-    model_inputs = self.preprocess_images(images=images, limit_side_len=64, limit_type="min", max_side_limit=4000)
+    raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
+    image = Image.fromarray(raw_img)
+    model_inputs = self.preprocess_images(images=[image], limit_side_len=64, limit_type="min", max_side_limit=4000)
     outputs = self.forward(model_inputs)
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
