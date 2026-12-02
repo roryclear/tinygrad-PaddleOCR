@@ -21,18 +21,12 @@ def read(img):
   return cv2.imdecode(img_array, flags=1)
 
 def predict(self, input):
-
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
-    
     text_det_params = {'limit_side_len': 64, 'limit_type': 'min', 'thresh': 0.3, 'max_side_limit': 4000, 'box_thresh': 0.6, 'unclip_ratio': 1.5}
-
-
     text_rec_score_thresh = 0
-    image_arrays = [read(input)]
-    doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
-    doc_preprocessor_images = [item["output_img"] for item in doc_preprocessor_results]
+    image = read(input)
 
-    det_results = list(self.text_det_model(doc_preprocessor_images))
+    det_results = list(self.text_det_model([image]))
     dt_polys_list = [det_results[0]["dt_polys"]]
     dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
@@ -53,7 +47,7 @@ def predict(self, input):
             "vis_fonts": [],
         }
         for doc_preprocessor_res, dt_polys in zip(
-            doc_preprocessor_results,
+            [image],
             dt_polys_list,
         )
     ]
@@ -63,7 +57,7 @@ def predict(self, input):
     chunk_indices = [0]
     all_subs_of_img = list(
         self._crop_by_polys(
-            doc_preprocessor_images[0], dt_polys_list[0]
+            image, dt_polys_list[0]
         )
     )
     filtered_subs = []
@@ -126,6 +120,7 @@ def ocr_inf(img: Union[str, np.ndarray]):
 
 
 result = ocr_inf("zonda.jpg")
+print(result)
 assert result == ['沪A·911M5', '粤Z·82H8港', 'D', 'AUTO', 'AG', 'GESPOT']
 result = ocr_inf("f1.jpg")
 assert result == ['BMWJapan', 'aSuum', 'KENVOOD', 'KENWOOD', 'FILRK']
