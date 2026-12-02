@@ -88,64 +88,61 @@ def predict(
 
     all_subs_of_imgs = []
     chunk_indices = [0]
-    for idx in indices:
-        all_subs_of_img = list(
-            self._crop_by_polys(
-                doc_preprocessor_images[idx], dt_polys_list[idx]
-            )
+    all_subs_of_img = list(
+        self._crop_by_polys(
+            doc_preprocessor_images[0], dt_polys_list[0]
         )
-        filtered_subs = []
-        filtered_polys = []
-        for sub_img, poly in zip(all_subs_of_img, dt_polys_list[idx]):
-            if (
-                sub_img.size > 0
-                and sub_img.shape[0] > 0
-                and sub_img.shape[1] > 0
-            ):
-                filtered_subs.append(sub_img)
-                filtered_polys.append(poly)
-        dt_polys_list[idx] = filtered_polys
-        results[idx]["dt_polys"] = filtered_polys
-        all_subs_of_imgs.extend(filtered_subs)
-        chunk_indices.append(chunk_indices[-1] + len(filtered_subs))
+    )
+    filtered_subs = []
+    filtered_polys = []
+    for sub_img, poly in zip(all_subs_of_img, dt_polys_list[0]):
+        if (
+            sub_img.size > 0
+            and sub_img.shape[0] > 0
+            and sub_img.shape[1] > 0
+        ):
+            filtered_subs.append(sub_img)
+            filtered_polys.append(poly)
+    dt_polys_list[0] = filtered_polys
+    results[0]["dt_polys"] = filtered_polys
+    all_subs_of_imgs.extend(filtered_subs)
+    chunk_indices.append(chunk_indices[-1] + len(filtered_subs))
     angles = [-1] * len(all_subs_of_imgs)
-    for i, idx in enumerate(indices):
-        res = results[idx]
-        res["textline_orientation_angles"] = angles[chunk_indices[i] : chunk_indices[i + 1]]
+    res = results[0]
+    res["textline_orientation_angles"] = angles[chunk_indices[0] : chunk_indices[1]]
 
     # TODO: Process all sub-images in the batch together
-    for i, idx in enumerate(indices):
-        all_subs_of_img = all_subs_of_imgs[
-            chunk_indices[i] : chunk_indices[i + 1]
-        ]
-        res = results[idx]
-        dt_polys = dt_polys_list[idx]
-        sub_img_info_list = [
-            {
-                "sub_img_id": img_id,
-                "sub_img_ratio": sub_img.shape[1] / float(sub_img.shape[0]),
-            }
-            for img_id, sub_img in enumerate(all_subs_of_img)
-        ]
-        sorted_subs_info = sorted(
-            sub_img_info_list, key=lambda x: x["sub_img_ratio"]
+    all_subs_of_img = all_subs_of_imgs[
+        chunk_indices[0] : chunk_indices[1]
+    ]
+    res = results[0]
+    dt_polys = dt_polys_list[0]
+    sub_img_info_list = [
+        {
+            "sub_img_id": img_id,
+            "sub_img_ratio": sub_img.shape[1] / float(sub_img.shape[0]),
+        }
+        for img_id, sub_img in enumerate(all_subs_of_img)
+    ]
+    sorted_subs_info = sorted(
+        sub_img_info_list, key=lambda x: x["sub_img_ratio"]
+    )
+    sorted_subs_of_img = [
+        all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
+    ]
+    for i, rec_res in enumerate(
+        self.text_rec_model(
+            sorted_subs_of_img, return_word_box=False
         )
-        sorted_subs_of_img = [
-            all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
-        ]
-        for i, rec_res in enumerate(
-            self.text_rec_model(
-                sorted_subs_of_img, return_word_box=False
-            )
-        ):
-            sub_img_id = sorted_subs_info[i]["sub_img_id"]
-            sub_img_info_list[sub_img_id]["rec_res"] = rec_res
-        for sno in range(len(sub_img_info_list)):
-            rec_res = sub_img_info_list[sno]["rec_res"]
-            res["rec_texts"].append(rec_res["rec_text"])
-            res["rec_scores"].append(rec_res["rec_score"])
-            res["vis_fonts"].append(rec_res["vis_font"])
-            res["rec_polys"].append(dt_polys[sno])
+    ):
+        sub_img_id = sorted_subs_info[i]["sub_img_id"]
+        sub_img_info_list[sub_img_id]["rec_res"] = rec_res
+    for sno in range(len(sub_img_info_list)):
+        rec_res = sub_img_info_list[sno]["rec_res"]
+        res["rec_texts"].append(rec_res["rec_text"])
+        res["rec_scores"].append(rec_res["rec_score"])
+        res["vis_fonts"].append(rec_res["vis_font"])
+        res["rec_polys"].append(dt_polys[sno])
     for res in results:
         if self.text_type == "general":
             rec_boxes = res["rec_polys"]
