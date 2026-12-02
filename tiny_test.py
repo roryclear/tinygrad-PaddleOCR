@@ -3,6 +3,7 @@ from paddlex.inference.pipelines.ocr.result import OCRResult
 from typing import Union, Optional
 import numpy as np
 import inspect
+import cv2
 
 
 ocr = PaddleOCR(
@@ -13,6 +14,11 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False,
 )
+
+def read(img):
+  with open(img, "rb") as f:
+    img_array = np.frombuffer(f.read(), np.uint8)
+  return cv2.imdecode(img_array, flags=1)
 
 def predict(
     self,
@@ -45,7 +51,7 @@ def predict(
 
     text_rec_score_thresh = 0
     for _, batch_data in enumerate(self.batch_sampler(input)):
-        image_arrays = self.img_reader(batch_data.instances)
+        image_arrays = [read(img) for img in batch_data.instances]
         doc_preprocessor_results = [{"output_img": arr} for arr in image_arrays]
         doc_preprocessor_images = [item["output_img"] for item in doc_preprocessor_results]
 
