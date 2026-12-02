@@ -3,7 +3,7 @@ from paddlex.inference.pipelines.ocr.result import OCRResult
 from typing import Union, Optional
 from transformers.image_utils import SizeDict
 from collections import UserDict
-from transformers.image_transforms import reorder_images, _get_device_from_images, _iterate_items
+from transformers.image_transforms import reorder_images
 from transformers.utils import TensorType, is_torch_available, _is_tensor_or_array_like
 import numpy as np
 import inspect
@@ -154,10 +154,8 @@ def process_image(image):
     image = image.permute(2, 0, 1)
     return image
 
-def group_images_by_shape(images: Union[list["torch.Tensor"], "torch.Tensor"], is_nested: bool = False):
-    grouped_images_index = {key: (key, 0) for key, _ in _iterate_items(images, is_nested)}
-    grouped_images = {key: img.unsqueeze(0) for key, img in _iterate_items(images, is_nested)}
-    return grouped_images, grouped_images_index
+def group_images_by_shape(images):
+    return {0: images[0].unsqueeze(0)}, {0: (0, 0)}
 
 def _preprocess( # todo next
     self,
