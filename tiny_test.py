@@ -12,19 +12,16 @@ ocr = PaddleOCR(
     use_textline_orientation=False
 )
 
-def norm(imgs): # todo
-  def _norm(img):
-      alpha = [0.017124753831663668, 0.01750700280112045, 0.017429193899782133]
-      beta = [-2.1179039301310043, -2.0357142857142856, -1.8044444444444445]
-      split_im = list(cv2.split(img))
-      for c in range(img.shape[2]):
-        split_im[c] = split_im[c].astype(np.float32)
-        split_im[c] *= alpha[c]
-        split_im[c] += beta[c]
-      res = cv2.merge(split_im)
-      return res
-
-  return [_norm(img) for img in imgs]
+def norm(img):
+    alpha = [0.017124753831663668, 0.01750700280112045, 0.017429193899782133]
+    beta = [-2.1179039301310043, -2.0357142857142856, -1.8044444444444445]
+    split_im = list(cv2.split(img))
+    for c in range(img.shape[2]):
+      split_im[c] = split_im[c].astype(np.float32)
+      split_im[c] *= alpha[c]
+      split_im[c] += beta[c]
+    res = cv2.merge(split_im)
+    return res
 
 def resize_image(img): # just makes mul of 32?
     h, w, _ = img.shape
@@ -46,9 +43,8 @@ def resize_img(img,):
 
 def process(self, data):
     img, shape = resize_img(data)
-    img = [img]
-    img = norm(imgs=img)
-    img = [img[0].transpose((2, 0, 1))]
+    img = norm(img=img)
+    img = [img.transpose((2, 0, 1))]
     x = [np.stack(img, axis=0).astype(dtype=np.float32, copy=False)]
     batch_preds = self.runner(x=x)
     polys, _ = self.post_op(
