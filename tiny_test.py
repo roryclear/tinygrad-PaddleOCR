@@ -3,7 +3,6 @@ import inspect
 import numpy as np
 from typing import Union, List
 import cv2
-from paddlex.inference.models.runners.utils import sort_inputs
 
 ocr = PaddleOCR(
     text_detection_model_name='PP-OCRv6_tiny_det',
@@ -42,7 +41,6 @@ def resize_img(img,):
   return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
 def runner(self, x):
-  x = sort_inputs(x, ['x'])
   x = list(map(np.ascontiguousarray, x))
   pred = self.infer(x)
   return pred
