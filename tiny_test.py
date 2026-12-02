@@ -27,42 +27,36 @@ def norm(imgs): # todo
 
   return [_norm(img) for img in imgs]
 
-def resize_img(
-    self,
-    img,
-    limit_side_len: Union[int, None],
-    limit_type: Union[str, None],
-    max_side_limit: Union[int, None] = None,
-):
-    src_h, src_w, _ = img.shape
-    img, [ratio_h, ratio_w] = self.resize_image_type0(img, limit_side_len, limit_type, max_side_limit)
-    return img, np.array([src_h, src_w, ratio_h, ratio_w])
+def resize_image(img): # just makes mul of 32?
+    h, w, _ = img.shape
+    resize_h = max(int(round(h / 32) * 32), 32)
+    resize_w = max(int(round(w / 32) * 32), 32)
+
+    if resize_h == h and resize_w == w: return img, [1.0, 1.0]
+
+    img = cv2.resize(img, (int(resize_w), int(resize_h)))
+    ratio_h = resize_h / float(h)
+    ratio_w = resize_w / float(w)
+    return img, [ratio_h, ratio_w]
+
+def resize_img(img,):
+  src_h, src_w, _ = img.shape
+  img, [ratio_h, ratio_w] = resize_image(img)
+  return img, np.array([src_h, src_w, ratio_h, ratio_w])
 
 
 
-def resize(
-    self,
-    imgs,
-    limit_side_len: Union[int, None] = None,
-    limit_type: Union[str, None] = None,
-    max_side_limit: Union[int, None] = None,
-):
-    max_side_limit = 4000
+def resize(imgs):
     resize_imgs, img_shapes = [], []
     for ori_img in imgs:
-        img, shape = resize_img(self, ori_img, limit_side_len, limit_type, max_side_limit)
+        img, shape = resize_img(ori_img)
         resize_imgs.append(img)
         img_shapes.append(shape)
     return resize_imgs, img_shapes
 
 def process(self, data):
     batch_raw_imgs = [data]
-    batch_imgs, batch_shapes = resize(self.pre_tfs["Resize"],
-        imgs=batch_raw_imgs,
-        limit_side_len=self.limit_side_len,
-        limit_type=self.limit_type,
-        max_side_limit=self.max_side_limit,
-    )
+    batch_imgs, batch_shapes = resize(imgs=batch_raw_imgs)
     batch_imgs = norm(imgs=batch_imgs)
     batch_imgs = [img.transpose((2, 0, 1)) for img in batch_imgs]
     x = [np.stack(batch_imgs, axis=0).astype(dtype=np.float32, copy=False)]
