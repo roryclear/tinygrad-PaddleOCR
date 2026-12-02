@@ -53,7 +53,7 @@ def process(self, data):
         max_side_limit=self.max_side_limit,
     )
     batch_imgs = norm(imgs=batch_imgs)
-    batch_imgs = self.pre_tfs["ToCHW"](imgs=batch_imgs)
+    batch_imgs = [img.transpose((2, 0, 1)) for img in batch_imgs]
     x = self.pre_tfs["ToBatch"](imgs=batch_imgs)
     batch_preds = self.runner(x=x)
     polys, _ = self.post_op(
