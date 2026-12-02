@@ -1,6 +1,5 @@
 from paddleocr import PaddleOCR
 from paddlex.inference.pipelines.ocr.result import OCRResult
-from paddlex.inference.common.batch_sampler.image_batch_sampler import ImgBatch
 from typing import Union, Optional
 import numpy as np
 import inspect
@@ -16,6 +15,38 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False,
 )
+
+class Batch:
+    def __init__(self):
+        self.instances = []
+        self.input_paths = []
+
+    def append(self, instance, input_path):
+        self.instances.append(instance)
+        self.input_paths.append(input_path)
+
+    def reset(self):
+        self.instances = []
+        self.input_paths = []
+
+    def __len__(self):
+        return len(self.instances)
+
+class ImgBatch(Batch):
+    def __init__(self):
+        super().__init__()
+        self.page_indexes = []
+        self.page_counts = []
+
+    def append(self, instance, input_path, page_index, page_count):
+        super().append(instance, input_path)
+        self.page_indexes.append(page_index)
+        self.page_counts.append(page_count)
+
+    def reset(self):
+        super().reset()
+        self.page_indexes = []
+        self.page_counts = []
 
 def read(img):
   with open(img, "rb") as f:
