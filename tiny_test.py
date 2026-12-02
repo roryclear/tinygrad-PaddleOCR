@@ -16,51 +16,13 @@ ocr = PaddleOCR(
     use_textline_orientation=False,
 )
 
-class Batch:
-    def __init__(self):
-        self.instances = []
-        self.input_paths = []
-
-    def append(self, instance, input_path):
-        self.instances.append(instance)
-        self.input_paths.append(input_path)
-
-    def reset(self):
-        self.instances = []
-        self.input_paths = []
-
-    def __len__(self):
-        return len(self.instances)
-
-class ImgBatch(Batch):
-    def __init__(self):
-        super().__init__()
-        self.page_indexes = []
-        self.page_counts = []
-
-    def append(self, instance, input_path, page_index, page_count):
-        super().append(instance, input_path)
-        self.page_indexes.append(page_index)
-        self.page_counts.append(page_count)
-
-    def reset(self):
-        super().reset()
-        self.page_indexes = []
-        self.page_counts = []
-
 def read(img):
   with open(img, "rb") as f:
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def sample(inputs):
-    batch = ImgBatch()
-    for input in inputs:
-        batch.append(input, None, None, None)
-    if len(batch) > 0: yield batch
-
 def process(self, batch_data,):  
-    batch_raw_imgs = self.read_op(imgs=batch_data.instances)
+    batch_raw_imgs = self.read_op(imgs=batch_data)
     images = [Image.fromarray(img) for img in batch_raw_imgs]
     model_inputs = self.preprocess_images(images=images, limit_side_len=64, limit_type="min", max_side_limit=4000)
     outputs = self.forward(model_inputs)
@@ -69,14 +31,11 @@ def process(self, batch_data,):
     return {"dt_polys": polys,}
 
 def model_apply(self, input):
-    batches = sample(input)
-    for batch_data in batches:
-        input_paths = getattr(batch_data, "input_paths", None)
-        pred = process(self, batch_data)
-        item = {}
-        item["dt_polys"] = pred["dt_polys"][0]
-        item["input_path"] = input_paths[0]
-        yield self.result_class(item)
+    pred = process(self, input)
+    yield self.result_class({
+        "dt_polys": pred["dt_polys"][0],
+        "input_path": None,
+    })
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
