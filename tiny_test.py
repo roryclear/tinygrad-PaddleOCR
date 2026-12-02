@@ -35,18 +35,10 @@ def model_apply(self, input):
     for batch_data in batches:
         input_paths = getattr(batch_data, "input_paths", None)
         pred = self.process(batch_data)
-        first_val = next(iter(pred.values()), None)
-        n = len(first_val) if isinstance(first_val, list) else 1
-        for idx in range(n):
-            item = {}
-            for k, v in pred.items():
-                if isinstance(v, list) and idx < len(v):
-                    item[k] = v[idx]
-                else:
-                    item[k] = v
-            if input_paths and idx < len(input_paths):
-                item["input_path"] = input_paths[idx]
-            yield self.result_class(item)
+        item = {}
+        for k, v in pred.items(): item[k] = v[0]
+        item["input_path"] = input_paths[0]
+        yield self.result_class(item)
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
