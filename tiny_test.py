@@ -83,9 +83,6 @@ def predict(
     ]
 
 
-    indices = list(range(len(doc_preprocessor_images)))
-    indices = [idx for idx in indices if len(dt_polys_list[idx]) > 0]
-
     all_subs_of_imgs = []
     chunk_indices = [0]
     all_subs_of_img = list(
