@@ -5,6 +5,7 @@ from typing import Union, Optional
 import numpy as np
 import inspect
 import cv2
+from PIL import Image
 
 
 ocr = PaddleOCR(
@@ -29,11 +30,47 @@ def sample(inputs):
         batch = ImgBatch()
     if len(batch) > 0: yield batch
 
+def process(
+    self,
+    batch_data,
+    limit_side_len: Optional[int] = None,
+    limit_type: Optional[str] = None,
+    thresh: Optional[float] = None,
+    box_thresh: Optional[float] = None,
+    unclip_ratio: Optional[float] = None,
+    max_side_limit: Optional[int] = None,
+):
+    batch_raw_imgs = self.read_op(imgs=batch_data.instances)
+    images = [Image.fromarray(img) for img in batch_raw_imgs]
+
+    model_inputs = self.preprocess_images(
+        images=images,
+        limit_side_len=(
+            limit_side_len if limit_side_len is not None else self.limit_side_len
+        ),
+        limit_type=limit_type if limit_type is not None else self.limit_type,
+        max_side_limit=(
+            max_side_limit if max_side_limit is not None else self.max_side_limit
+        ),
+    )
+    outputs = self.forward(model_inputs)
+    polys, _ = self.postprocess(
+        outputs,
+        threshold=thresh if thresh is not None else self.thresh,
+        target_sizes=model_inputs["target_sizes"],
+        box_threshold=box_thresh if box_thresh is not None else self.box_thresh,
+        unclip_ratio=(
+            unclip_ratio if unclip_ratio is not None else self.unclip_ratio
+        ),
+    )
+
+    return {"dt_polys": polys,}
+
 def model_apply(self, input):
     batches = sample(input)
     for batch_data in batches:
         input_paths = getattr(batch_data, "input_paths", None)
-        pred = self.process(batch_data)
+        pred = process(self, batch_data)
         item = {}
         for k, v in pred.items(): item[k] = v[0]
         item["input_path"] = input_paths[0]
