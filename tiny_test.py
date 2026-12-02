@@ -154,21 +154,10 @@ def process_image(image):
     image = image.permute(2, 0, 1)
     return image
 
-def group_images_by_shape(
-    images: Union[list["torch.Tensor"], "torch.Tensor"],
-    *paired_inputs,
-    is_nested: bool = False,
-) -> tuple[dict, ...]:
+def group_images_by_shape(images: Union[list["torch.Tensor"], "torch.Tensor"], is_nested: bool = False):
     grouped_images_index = {key: (key, 0) for key, _ in _iterate_items(images, is_nested)}
     grouped_images = {key: img.unsqueeze(0) for key, img in _iterate_items(images, is_nested)}
-    paired_grouped_values = [
-        dict.fromkeys(grouped_images, None)
-        if paired_list is None
-        else {key: [item] for key, item in _iterate_items(paired_list, is_nested)}
-        for paired_list in paired_inputs
-    ]
-
-    return grouped_images, *paired_grouped_values, grouped_images_index
+    return grouped_images, grouped_images_index
 
 def _preprocess( # todo next
     self,
