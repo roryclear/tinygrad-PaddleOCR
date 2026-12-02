@@ -31,11 +31,8 @@ def process(self, batch_data,):
     return {"dt_polys": polys,}
 
 def model_apply(self, input):
-    pred = process(self, input)
-    yield self.result_class({
-        "dt_polys": pred["dt_polys"][0],
-        "input_path": None,
-    })
+    pred = process(self, [input])
+    return self.result_class({"dt_polys": pred["dt_polys"][0]})
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
@@ -43,8 +40,8 @@ def predict(self, input):
     text_rec_score_thresh = 0
     image = read(input)
 
-    det_results = list(model_apply(self.text_det_model, [image]))
-    dt_polys_list = [det_results[0]["dt_polys"]]
+    det_results = model_apply(self.text_det_model, image)
+    dt_polys_list = [det_results["dt_polys"]]
     dt_polys_list = [self._sort_boxes(item) for item in dt_polys_list]
 
     results = [
