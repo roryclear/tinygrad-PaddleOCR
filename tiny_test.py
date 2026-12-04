@@ -155,7 +155,7 @@ def process_image(image):
     return image
 
 def group_images_by_shape(images):
-    return {0: images[0].unsqueeze(0)}, {0: (0, 0)}
+    return {0: images[0].unsqueeze(0)}
 
 def _preprocess( # todo next
     self,
@@ -172,25 +172,26 @@ def _preprocess( # todo next
     return_tensors,
 ):
     target_sizes = []
-    grouped_images, grouped_images_index = group_images_by_shape(images)
+    grouped_images = group_images_by_shape(images)
     resized_images_grouped = {}
     target_shape_per_shape = {}
-    for shape, stacked_images in grouped_images.items():
+    print(len(grouped_images.items()))
+    for _, stacked_images in grouped_images.items():
         resize_size, target_shape = self.get_image_size(stacked_images[0], limit_side_len, limit_type, max_side_limit)
-        target_shape_per_shape[shape] = target_shape
+        target_shape_per_shape[0] = target_shape
         stacked_images = self.resize(image=stacked_images.float(), size=resize_size, resample=resample)
-        resized_images_grouped[shape] = stacked_images
+        resized_images_grouped[0] = stacked_images
 
-    resized_images = reorder_images(resized_images_grouped, grouped_images_index)
-    target_sizes = [target_shape_per_shape[grouped_images_index[0][0]]]
-    grouped_images, grouped_images_index = group_images_by_shape(resized_images)
+    resized_images = reorder_images(resized_images_grouped, {0: (0, 0)})
+    target_sizes = [target_shape_per_shape[0]]
+    grouped_images = group_images_by_shape(resized_images)
     processed_images_grouped = {}
-    for shape, stacked_images in grouped_images.items():
+    for _, stacked_images in grouped_images.items():
         stacked_images = self.rescale_and_normalize(stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
         stacked_images = stacked_images[:, [2, 1, 0], :, :]
-        processed_images_grouped[shape] = stacked_images
+        processed_images_grouped[0] = stacked_images
 
-    pixel_values = reorder_images(processed_images_grouped, grouped_images_index)
+    pixel_values = reorder_images(processed_images_grouped, {0: (0, 0)})
 
     return BatchFeature(
         data={"pixel_values": pixel_values, "target_sizes": target_sizes},
