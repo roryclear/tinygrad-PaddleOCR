@@ -113,12 +113,9 @@ def image_processor_preprocess(
     self,
     images,
     *args,
-    image_like_kwargs=None,
     **kwargs) -> BatchFeature:
     kwargs = self._merge_and_standardize_kwargs(**kwargs)
-    self._validate_preprocess_kwargs(**kwargs)
-    image_like_kwargs = {} if image_like_kwargs is None else image_like_kwargs
-    return self._preprocess_image_like_inputs(images, *args, **image_like_kwargs, **kwargs)
+    return self._preprocess_image_like_inputs(images, *args, **{}, **kwargs)
 
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
