@@ -1,5 +1,6 @@
 from paddleocr import PaddleOCR
 from paddlex.inference.pipelines.ocr.result import OCRResult
+from paddlex.inference.common.batch_sampler.image_batch_sampler import ImgBatch
 from typing import Union, Optional
 from transformers.image_utils import SizeDict, pil_torch_interpolation_mapping
 from torchvision.transforms.v2 import functional as tvF
@@ -11,7 +12,6 @@ import cv2
 from PIL import Image
 import torch
 from transformers.modeling_outputs import BaseModelOutputWithNoAttention
-
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -104,13 +104,23 @@ def process(self, batch_data,):
 
     return polys[0]
 
+def sample(self, inputs):
+    batch = ImgBatch()
+    for input in inputs:
+        batch.append(input, None, None, None)
+        if len(batch) == self.batch_size:
+            yield batch
+            batch = ImgBatch()
+    if len(batch) > 0:
+        yield batch
+
 def rec_model_apply(self, input, **kwargs):
-    batches = self.batch_sampler(input)
+    batches = sample(self.batch_sampler,input)
     for batch_data in batches:
         input_paths = getattr(batch_data, "input_paths", None)
         pred = self.process(batch_data, **kwargs)
         first_val = next(iter(pred.values()), None)
-        n = len(first_val) if isinstance(first_val, list) else 1
+        n = len(first_val)
         for idx in range(n):
             item = {}
             for k, v in pred.items(): item[k] = v[idx]
