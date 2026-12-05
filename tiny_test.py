@@ -114,17 +114,15 @@ def sample(self, inputs):
     if len(batch) > 0:
         yield batch
 
-def rec_model_apply(self, input, **kwargs):
-    batches = sample(self.batch_sampler,input)
+def rec_model_apply(self, input):
+    batches = sample(self.batch_sampler, input)
     for batch_data in batches:
-        input_paths = getattr(batch_data, "input_paths", None)
-        pred = self.process(batch_data, **kwargs)
+        pred = self.process(batch_data)
         first_val = next(iter(pred.values()), None)
         n = len(first_val)
         for idx in range(n):
             item = {}
             for k, v in pred.items(): item[k] = v[idx]
-            if input_paths and idx < len(input_paths): item["input_path"] = input_paths[idx]
             yield self.result_class(item)
 
 
@@ -197,7 +195,7 @@ def predict(self, input):
     sorted_subs_of_img = [
         all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
     ]
-    rec_results = rec_model_apply(self.text_rec_model, sorted_subs_of_img, return_word_box=False)
+    rec_results = rec_model_apply(self.text_rec_model, sorted_subs_of_img)
     for i, rec_res in enumerate(rec_results):
         sub_img_id = sorted_subs_info[i]["sub_img_id"]
         sub_img_info_list[sub_img_id]["rec_res"] = rec_res
