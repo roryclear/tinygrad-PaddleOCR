@@ -119,16 +119,9 @@ def rec_process(self, batch_data):
     images = [Image.fromarray(img) for img in batch_raw_imgs]
     model_inputs = self.image_processor(images=images, return_tensors="pt")
     outputs = self.forward(model_inputs)
-    texts, scores = self.postprocess(outputs)
+    texts, _ = self.postprocess(outputs)
 
-    return {
-        "input_path": batch_data.input_paths,
-        "page_index": batch_data.page_indexes,
-        "input_img": batch_raw_imgs,
-        "rec_text": texts,
-        "rec_score": scores,
-        "vis_font": [self.vis_font] * len(batch_raw_imgs),
-    }
+    return {"rec_text": texts}
 
 def rec_model_apply(self, input):
     batches = sample(self.batch_sampler, input)
@@ -217,7 +210,6 @@ def predict(self, input):
     for sno in range(len(sub_img_info_list)):
         rec_res = sub_img_info_list[sno]["rec_res"]
         res["rec_texts"].append(rec_res["rec_text"])
-        res["rec_scores"].append(rec_res["rec_score"])
         res["rec_polys"].append(dt_polys[sno])
     for res in results:
         if self.text_type == "general":
