@@ -117,8 +117,7 @@ def sample(self, inputs):
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
     images = [Image.fromarray(img) for img in batch_raw_imgs]
-
-    model_inputs = self.preprocess_images(images=images)
+    model_inputs = self.image_processor(images=images, return_tensors="pt")
     outputs = self.forward(model_inputs)
     texts, scores = self.postprocess(outputs)
 
