@@ -177,15 +177,8 @@ def rescale_and_normalize(
     image_mean: float | list[float],
     image_std: float | list[float],
 ) -> "torch.Tensor":
-    image_mean, image_std, do_rescale = self._fuse_mean_std_and_rescale_factor(
-        do_normalize=do_normalize,
-        image_mean=image_mean,
-        image_std=image_std,
-        do_rescale=do_rescale,
-        rescale_factor=rescale_factor,
-        device=images.device,
-    )
-    print(image_mean, image_std, do_rescale)
+    image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
+    image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
     images = self.normalize(images.to(torch.float32), image_mean, image_std, inplace=False)
     return images
 
@@ -218,7 +211,9 @@ def _preprocess( # todo next
     target_sizes = [target_shape_per_shape[0]]
     grouped_images = resized_images[0].unsqueeze(0)
     processed_images_grouped = {}
-    stacked_images = rescale_and_normalize(self, grouped_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
+    image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
+    image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
+    stacked_images = self.normalize(grouped_images.to(torch.float32), image_mean, image_std, inplace=False)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     processed_images_grouped[0] = stacked_images
 
