@@ -121,7 +121,8 @@ def image_processor_preprocess(
     del kwargs["input_data_format"]
     del kwargs["image_seq_length"]
     del kwargs["max_image_width"]
-    return self._preprocess_image_like_inputs(images, *args, **{}, **kwargs)
+    images = self._prepare_image_like_inputs(images, **kwargs)
+    return self._preprocess(images, *args, **kwargs)
 
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
