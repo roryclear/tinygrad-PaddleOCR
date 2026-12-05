@@ -56,20 +56,6 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
         [height, width], dtype=torch.float32, device=image.device
     )
 
-def rescale_and_normalize(
-    self,
-    images: "torch.Tensor",
-    do_rescale: bool,
-    rescale_factor: float,
-    do_normalize: bool,
-    image_mean: float | list[float],
-    image_std: float | list[float],
-) -> "torch.Tensor":
-    image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
-    image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
-    images = self.normalize(images.to(torch.float32), image_mean, image_std, inplace=False)
-    return images
-
 def _preprocess(images):
     target_sizes = []
     grouped_images = images[0].unsqueeze(0)
