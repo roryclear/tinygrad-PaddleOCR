@@ -112,6 +112,7 @@ def sample(self, inputs):
         if len(batch) == self.batch_size:
             batches.append(batch)
             batch = ImgBatch()
+            
     if len(batch) > 0:
         batches.append(batch)
     return batches
@@ -122,20 +123,13 @@ def rec_process(self, batch_data):
     model_inputs = self.image_processor(images=images, return_tensors="pt")
     outputs = self.forward(model_inputs)
     texts, _ = self.postprocess(outputs)
-
-    return {"rec_text": texts}
+    return texts
 
 def rec_model_apply(self, input):
     batches = sample(self.batch_sampler, input)
     results = []
-    for batch_data in batches:
-        pred = rec_process(self, batch_data)
-        first_val = next(iter(pred.values()), None)
-        n = len(first_val)
-        for idx in range(n):
-            item = {}
-            for k, v in pred.items(): item[k] = v[idx]
-            results.append(self.result_class(item))
+    pred = rec_process(self, batches[0])
+    for p in pred: results.append({"rec_text": p})
     return results
 
 def predict(self, input):
