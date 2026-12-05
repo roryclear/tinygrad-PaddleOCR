@@ -234,7 +234,6 @@ def process(self, batch_data,):
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(self.image_processor, image=image, limit_side_len=64, limit_type="min", max_side_limit=4000, return_tensors="pt")
-    outputs = self.forward(model_inputs)
     outputs = self.infer.model(model_inputs["pixel_values"])
     logits = self.infer.head(outputs.last_hidden_state)
 
