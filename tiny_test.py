@@ -235,13 +235,14 @@ def process(self, batch_data,):
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(self.image_processor, image=image, limit_side_len=64, limit_type="min", max_side_limit=4000, return_tensors="pt")
     outputs = self.infer.model.forward(model_inputs["pixel_values"])
-    logits = self.infer.head(outputs.last_hidden_state)
 
-    outputs = BaseModelOutputWithNoAttention(
-        last_hidden_state=logits,
-        hidden_states=outputs.hidden_states,
-    )
-    
+    backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
+    hidden_state = backbone_outputs.feature_maps
+    hidden_state = self.infer.model.neck(hidden_state)
+
+    outputs = BaseModelOutputWithNoAttention(last_hidden_state=hidden_state, hidden_states=backbone_outputs.hidden_states,)
+    logits = self.infer.head(outputs.last_hidden_state)
+    outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
     return polys[0]
