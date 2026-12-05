@@ -11,6 +11,7 @@ import inspect
 import cv2
 from PIL import Image
 import torch
+from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 
 
 ocr = PaddleOCR(
@@ -234,6 +235,14 @@ def process(self, batch_data,):
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(self.image_processor, image=image, limit_side_len=64, limit_type="min", max_side_limit=4000, return_tensors="pt")
     outputs = self.forward(model_inputs)
+    outputs = self.infer.model(model_inputs["pixel_values"])
+    logits = self.infer.head(outputs.last_hidden_state)
+
+    outputs = BaseModelOutputWithNoAttention(
+        last_hidden_state=logits,
+        hidden_states=outputs.hidden_states,
+    )
+    
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
     return polys[0]
