@@ -1,7 +1,8 @@
 from paddleocr import PaddleOCR
 from paddlex.inference.pipelines.ocr.result import OCRResult
 from typing import Union, Optional
-from transformers.image_utils import SizeDict
+from transformers.image_utils import SizeDict, PILImageResampling, pil_torch_interpolation_mapping
+from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
 from transformers.image_transforms import reorder_images
 from transformers.utils import TensorType, is_torch_available, _is_tensor_or_array_like
@@ -167,6 +168,7 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
         [height, width], dtype=torch.float32, device=image.device
     )
 
+
 def _preprocess( # todo next
     self,
     images: list["torch.Tensor"],
@@ -185,7 +187,11 @@ def _preprocess( # todo next
     target_shape_per_shape = {}
     resize_size, target_shape = get_image_size(grouped_images[0], limit_side_len)
     target_shape_per_shape[0] = target_shape
-    stacked_images = self.resize(image=grouped_images.float(), size=resize_size, resample=resample)
+
+    interpolation = pil_torch_interpolation_mapping[2]
+    new_size = (resize_size.height, resize_size.width) # todo remove sizedict
+    stacked_images = tvF.resize(grouped_images.float(), new_size, interpolation=interpolation, antialias=True)
+
     resized_images_grouped[0] = stacked_images
 
     resized_images = reorder_images(resized_images_grouped, {0: (0, 0)})
