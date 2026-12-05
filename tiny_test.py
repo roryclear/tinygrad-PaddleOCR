@@ -115,6 +115,12 @@ def image_processor_preprocess(
     *args,
     **kwargs) -> BatchFeature:
     kwargs = self._merge_and_standardize_kwargs(**kwargs)
+    del kwargs["character_list"]
+    del kwargs["do_convert_rgb"]
+    del kwargs["data_format"]
+    del kwargs["input_data_format"]
+    del kwargs["image_seq_length"]
+    del kwargs["max_image_width"]
     return self._preprocess_image_like_inputs(images, *args, **{}, **kwargs)
 
 def rec_process(self, batch_data):
