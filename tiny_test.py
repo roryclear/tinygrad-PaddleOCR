@@ -119,7 +119,6 @@ def process(self, batch_data,):
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(self.image_processor, image=image, limit_side_len=64, limit_type="min", max_side_limit=4000, return_tensors="pt")
     outputs = self.infer.model.forward(model_inputs["pixel_values"])
-
     backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
@@ -130,6 +129,20 @@ def process(self, batch_data,):
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
     return polys[0]
+
+def rec_model_apply(self, input, **kwargs):
+    batches = self.batch_sampler(input)
+    for batch_data in batches:
+        input_paths = getattr(batch_data, "input_paths", None)
+        pred = self.process(batch_data, **kwargs)
+        first_val = next(iter(pred.values()), None)
+        n = len(first_val) if isinstance(first_val, list) else 1
+        for idx in range(n):
+            item = {}
+            for k, v in pred.items(): item[k] = v[idx]
+            if input_paths and idx < len(input_paths): item["input_path"] = input_paths[idx]
+            yield self.result_class(item)
+
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
@@ -200,7 +213,7 @@ def predict(self, input):
     sorted_subs_of_img = [
         all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
     ]
-    rec_results = self.text_rec_model(sorted_subs_of_img, return_word_box=False)
+    rec_results = rec_model_apply(self.text_rec_model, sorted_subs_of_img, return_word_box=False)
     for i, rec_res in enumerate(rec_results):
         sub_img_id = sorted_subs_info[i]["sub_img_id"]
         sub_img_info_list[sub_img_id]["rec_res"] = rec_res
