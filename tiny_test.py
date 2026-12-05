@@ -14,6 +14,7 @@ import torch
 from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
 from transformers.image_utils import make_flat_list_of_images
+from transformers.image_transforms import group_images_by_shape
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -111,6 +112,44 @@ def sample(inputs):
     for input in inputs: batch.append(input, None, None, None)
     return batch
 
+def _preprocess2(
+    self,
+    images: list["torch.Tensor"],
+    resample: "PILImageResampling | tvF.InterpolationMode | int | None",
+    do_rescale: bool,
+    rescale_factor: float,
+    do_normalize: bool,
+    image_mean: float | list[float] | None,
+    image_std: float | list[float] | None,
+    do_pad: bool | None,
+    pad_size: SizeDict | None,
+    disable_grouping: bool | None,
+    **kwargs,
+) -> BatchFeature:
+    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=disable_grouping)
+    resized_images_grouped = {}
+
+    shape_list = [image.shape[-2:] for image in images]
+    target_size = self.get_target_size(shape_list)
+
+    for key, stacked_images in grouped_images.items():
+        stacked_images = self.resize(image=stacked_images, size=target_size, resample=resample, antialias=False)
+        stacked_images = stacked_images[:, [2, 1, 0], :, :]
+        resized_images_grouped[key] = stacked_images
+    resized_images = reorder_images(resized_images_grouped, grouped_images_index)
+
+    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=disable_grouping)
+    processed_images_grouped = {}
+    for key, stacked_images in grouped_images.items():
+        stacked_images = self.rescale_and_normalize(stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
+        processed_images_grouped[key] = stacked_images
+    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
+
+    if do_pad and target_size.width < pad_size.width:
+        processed_images = self.pad(processed_images, pad_size=pad_size, disable_grouping=disable_grouping)
+
+    return BatchFeature(data={"pixel_values": processed_images})
+
 def image_processor_preprocess(self, images, *args, **kwargs):
     kwargs = self._merge_and_standardize_kwargs(**kwargs)
     del kwargs["character_list"]
@@ -120,7 +159,7 @@ def image_processor_preprocess(self, images, *args, **kwargs):
     del kwargs["image_seq_length"]
     del kwargs["max_image_width"]
     images = [process_image(img) for img in images]
-    return self._preprocess(images, *args, **kwargs)
+    return _preprocess2(self, images, *args, **kwargs) # todo un-batch and just use a loop?
 
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
