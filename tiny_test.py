@@ -104,16 +104,10 @@ def process(self, batch_data,):
 
     return polys[0]
 
-def sample(self, inputs):
+def sample(inputs):
     batch = ImgBatch()
-    batches = []
-    for input in inputs:
-        batch.append(input, None, None, None)
-        if len(batch) == self.batch_size:
-            batches.append(batch)
-            batch = ImgBatch()
-    batches.append(batch)
-    return batches
+    for input in inputs: batch.append(input, None, None, None)
+    return batch
 
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
@@ -124,9 +118,9 @@ def rec_process(self, batch_data):
     return texts
 
 def rec_model_apply(self, input):
-    batches = sample(self.batch_sampler, input)
+    batches = sample(input)
     results = []
-    pred = rec_process(self, batches[0])
+    pred = rec_process(self, batches)
     for p in pred: results.append({"rec_text": p})
     return results
 
