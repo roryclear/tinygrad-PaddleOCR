@@ -13,6 +13,7 @@ from PIL import Image
 import torch
 from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
+from transformers.image_utils import make_flat_list_of_images
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -110,22 +111,7 @@ def sample(inputs):
     for input in inputs: batch.append(input, None, None, None)
     return batch
 
-def _prepare_image_like_inputs(
-    self,
-    images,
-    *args,
-    expected_ndims: int = 3,
-    **kwargs
-):
-    images = self._prepare_images_structure(images, expected_ndims=expected_ndims)
-    processed_images = [self.process_image(img, *args, **kwargs) for img in images]
-    return processed_images
-
-def image_processor_preprocess(
-    self,
-    images,
-    *args,
-    **kwargs) -> BatchFeature:
+def image_processor_preprocess(self, images, *args, **kwargs):
     kwargs = self._merge_and_standardize_kwargs(**kwargs)
     del kwargs["character_list"]
     del kwargs["do_convert_rgb"]
@@ -133,7 +119,7 @@ def image_processor_preprocess(
     del kwargs["input_data_format"]
     del kwargs["image_seq_length"]
     del kwargs["max_image_width"]
-    images = _prepare_image_like_inputs(self, images, **kwargs)
+    images = [self.process_image(img, *args, **kwargs) for img in images]
     return self._preprocess(images, *args, **kwargs)
 
 def rec_process(self, batch_data):
