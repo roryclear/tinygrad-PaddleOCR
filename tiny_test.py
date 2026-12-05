@@ -112,9 +112,7 @@ def sample(self, inputs):
         if len(batch) == self.batch_size:
             batches.append(batch)
             batch = ImgBatch()
-            
-    if len(batch) > 0:
-        batches.append(batch)
+    batches.append(batch)
     return batches
 
 def rec_process(self, batch_data):
