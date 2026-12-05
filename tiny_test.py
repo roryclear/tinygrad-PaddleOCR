@@ -200,11 +200,8 @@ def predict(self, input):
     sorted_subs_of_img = [
         all_subs_of_img[x["sub_img_id"]] for x in sorted_subs_info
     ]
-    for i, rec_res in enumerate(
-        self.text_rec_model(
-            sorted_subs_of_img, return_word_box=False
-        )
-    ):
+    rec_results = self.text_rec_model(sorted_subs_of_img, return_word_box=False)
+    for i, rec_res in enumerate(rec_results):
         sub_img_id = sorted_subs_info[i]["sub_img_id"]
         sub_img_info_list[sub_img_id]["rec_res"] = rec_res
     for sno in range(len(sub_img_info_list)):
