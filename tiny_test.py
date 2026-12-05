@@ -213,7 +213,7 @@ def _preprocess( # todo next
     processed_images_grouped = {}
     image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
     image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
-    stacked_images = self.normalize(grouped_images.to(torch.float32), image_mean, image_std, inplace=False)
+    stacked_images = tvF.normalize(grouped_images.to(torch.float32), image_mean, image_std, inplace=False)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     processed_images_grouped[0] = stacked_images
 
