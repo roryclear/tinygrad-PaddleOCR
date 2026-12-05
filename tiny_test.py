@@ -154,6 +154,19 @@ def process_image(image):
     image = image.permute(2, 0, 1)
     return image
 
+def get_image_size(image: "torch.Tensor", limit_side_len: int,):
+    _, height, width = image.shape
+    height, width = int(height), int(width)
+    ratio = 1.0
+    resize_height = int(height * ratio)
+    resize_width = int(width * ratio)
+    resize_height = max(int(round(resize_height / 32) * 32), 32)
+    resize_width = max(int(round(resize_width / 32) * 32), 32)
+
+    return SizeDict(height=resize_height, width=resize_width), torch.tensor(
+        [height, width], dtype=torch.float32, device=image.device
+    )
+
 def _preprocess( # todo next
     self,
     images: list["torch.Tensor"],
@@ -164,15 +177,13 @@ def _preprocess( # todo next
     image_mean: float | list[float] | None,
     image_std: float | list[float] | None,
     limit_side_len: int,
-    limit_type: str,
-    max_side_limit: int,
     return_tensors,
 ):
     target_sizes = []
     grouped_images = images[0].unsqueeze(0)
     resized_images_grouped = {}
     target_shape_per_shape = {}
-    resize_size, target_shape = self.get_image_size(grouped_images[0], limit_side_len, limit_type, max_side_limit)
+    resize_size, target_shape = get_image_size(grouped_images[0], limit_side_len)
     target_shape_per_shape[0] = target_shape
     stacked_images = self.resize(image=grouped_images.float(), size=resize_size, resample=resample)
     resized_images_grouped[0] = stacked_images
@@ -193,7 +204,7 @@ def _preprocess( # todo next
     )
 
 def preprocess(self, image, *args, **kwargs,):
-    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'limit_type': 'min', 'max_side_limit': 4000, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
+    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
     images = process_image(image)
     return _preprocess(self, [images], *args, **kwargs)
 
