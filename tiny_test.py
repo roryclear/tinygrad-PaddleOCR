@@ -5,7 +5,6 @@ from transformers.image_utils import SizeDict, pil_torch_interpolation_mapping
 from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
 from transformers.image_transforms import reorder_images
-from transformers.utils import TensorType, is_torch_available, _is_tensor_or_array_like
 import numpy as np
 import inspect
 import cv2
@@ -26,124 +25,12 @@ ocr = PaddleOCR(
 class BatchFeature(UserDict):
     def __init__(
         self,
-        data: dict[str, Any] | None = None,
-        tensor_type: None | str | TensorType = None,
-        skip_tensor_conversion: list[str] | set[str] | None = None,
+        data: dict[str, Any] | None = None
     ):
         super().__init__(data)
-        self.skip_tensor_conversion = skip_tensor_conversion
-        self.convert_to_tensors(tensor_type=tensor_type)
-
-    def __setstate__(self, state):
-        if "data" in state:
-            self.data = state["data"]
-
-    def _get_is_as_tensor_fns(self, tensor_type: str | TensorType | None = None):
-        if tensor_type is None:
-            return None, None
-
-        # Convert to TensorType
-        if not isinstance(tensor_type, TensorType):
-            tensor_type = TensorType(tensor_type)
-
-        if tensor_type == TensorType.PYTORCH:
-            if not is_torch_available():
-                raise ImportError("Unable to convert output to PyTorch tensors format, PyTorch is not installed.")
-            import torch
-
-            def as_tensor(value):
-                if torch.is_tensor(value):
-                    return value
-
-                # stack list of tensors if tensor_type is PyTorch (# torch.tensor() does not support list of tensors)
-                if isinstance(value, (list, tuple)) and len(value) > 0 and torch.is_tensor(value[0]):
-                    return torch.stack(value)
-
-                # convert list of numpy arrays to numpy array (stack) if tensor_type is Numpy
-                if isinstance(value, (list, tuple)) and len(value) > 0:
-                    if isinstance(value[0], np.ndarray):
-                        value = np.array(value)
-                    elif (
-                        isinstance(value[0], (list, tuple))
-                        and len(value[0]) > 0
-                        and isinstance(value[0][0], np.ndarray)
-                    ):
-                        value = np.array(value)
-                if isinstance(value, np.ndarray):
-                    return torch.from_numpy(value)
-                else:
-                    return torch.tensor(value)
-
-            is_tensor = torch.is_tensor
-        else:
-
-            def as_tensor(value, dtype=None):
-                if isinstance(value, (list, tuple)) and isinstance(value[0], (list, tuple, np.ndarray)):
-                    value_lens = [len(val) for val in value]
-                    if len(set(value_lens)) > 1 and dtype is None:
-                        # we have a ragged list so handle explicitly
-                        value = as_tensor([np.asarray(val) for val in value], dtype=object)
-                return np.asarray(value, dtype=dtype)
-
-            is_tensor = is_numpy_array
-        return is_tensor, as_tensor
-
-    def convert_to_tensors(
-        self,
-        tensor_type: str | TensorType | None = None,
-        skip_tensor_conversion: list[str] | set[str] | None = None,
-    ):
-        """
-        Convert the inner content to tensors.
-
-        Args:
-            tensor_type (`str` or [`~utils.TensorType`], *optional*):
-                The type of tensors to use. If `str`, should be one of the values of the enum [`~utils.TensorType`]. If
-                `None`, no modification is done.
-            skip_tensor_conversion (`list[str]` or `set[str]`, *optional*):
-                List or set of keys that should NOT be converted to tensors, even when `tensor_type` is specified.
-
-        Note:
-            Values that don't have an array-like structure (e.g., strings, dicts, lists of strings) are
-            automatically skipped and won't be converted to tensors. Ragged arrays (lists of arrays with
-            different lengths) are still attempted, though they may raise errors during conversion.
-        """
-        if tensor_type is None:
-            return self
-
-        is_tensor, as_tensor = self._get_is_as_tensor_fns(tensor_type)
-        skip_tensor_conversion = (
-            skip_tensor_conversion if skip_tensor_conversion is not None else self.skip_tensor_conversion
-        )
-
-        # Do the tensor conversion in batch
         for key, value in self.items():
-            # Skip keys explicitly marked for no conversion
-            if skip_tensor_conversion and key in skip_tensor_conversion:
-                continue
-
-            # Skip values that are not array-like
-            if not _is_tensor_or_array_like(value):
-                continue
-
-            try:
-                if not is_tensor(value):
-                    tensor = as_tensor(value)
-                    self[key] = tensor
-            except Exception as e:
-                if key == "overflowing_values":
-                    raise ValueError(
-                        f"Unable to create tensor for '{key}' with overflowing values of different lengths. "
-                        f"Original error: {str(e)}"
-                    ) from e
-                raise ValueError(
-                    f"Unable to convert output '{key}' (type: {type(value).__name__}) to tensor: {str(e)}\n"
-                    f"You can try:\n"
-                    f"  1. Use padding=True to ensure all outputs have the same shape\n"
-                    f"  2. Set return_tensors=None to return Python objects instead of tensors"
-                ) from e
-
-        return self
+            tensor = torch.stack(value)
+            self[key] = tensor
 
 def read(img):
   with open(img, "rb") as f:
@@ -220,10 +107,7 @@ def _preprocess( # todo next
 
     pixel_values = reorder_images(processed_images_grouped, {0: (0, 0)})
 
-    return BatchFeature(
-        data={"pixel_values": pixel_values, "target_sizes": target_sizes},
-        tensor_type=return_tensors,
-    )
+    return BatchFeature(data={"pixel_values": pixel_values, "target_sizes": target_sizes})
 
 def preprocess(self, image, *args, **kwargs,):
     kwargs = {'do_rescale':True, 'limit_side_len': 64, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
