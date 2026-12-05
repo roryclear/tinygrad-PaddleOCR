@@ -70,23 +70,12 @@ def rescale_and_normalize(
     images = self.normalize(images.to(torch.float32), image_mean, image_std, inplace=False)
     return images
 
-def _preprocess( # todo next
-    self,
-    images: list["torch.Tensor"],
-    resample,
-    do_rescale: bool,
-    rescale_factor: float,
-    do_normalize: bool,
-    image_mean: float | list[float] | None,
-    image_std: float | list[float] | None,
-    limit_side_len: int,
-    return_tensors,
-):
+def _preprocess(images):
     target_sizes = []
     grouped_images = images[0].unsqueeze(0)
     resized_images_grouped = {}
     target_shape_per_shape = {}
-    resize_size, target_shape = get_image_size(grouped_images[0], limit_side_len)
+    resize_size, target_shape = get_image_size(grouped_images[0], None)
     target_shape_per_shape[0] = target_shape
 
     interpolation = pil_torch_interpolation_mapping[2]
@@ -109,15 +98,14 @@ def _preprocess( # todo next
 
     return BatchFeature(data={"pixel_values": pixel_values, "target_sizes": target_sizes})
 
-def preprocess(self, image, *args, **kwargs,):
-    kwargs = {'do_rescale':True, 'limit_side_len': 64, 'return_tensors': 'pt', 'resample': 2, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'image_mean': (0.406, 0.456, 0.485), 'image_std': (0.225, 0.224, 0.229)}
+def preprocess(image):
     images = process_image(image)
-    return _preprocess(self, [images], *args, **kwargs)
+    return _preprocess([images])
 
 def process(self, batch_data,):  
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
-    model_inputs = preprocess(self.image_processor, image=image, limit_side_len=64, limit_type="min", max_side_limit=4000, return_tensors="pt")
+    model_inputs = preprocess(image=image)
     outputs = self.infer.model.forward(model_inputs["pixel_values"])
     backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
     hidden_state = backbone_outputs.feature_maps
