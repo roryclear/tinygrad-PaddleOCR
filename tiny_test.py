@@ -119,7 +119,7 @@ def image_processor_preprocess(self, images, *args, **kwargs):
     del kwargs["input_data_format"]
     del kwargs["image_seq_length"]
     del kwargs["max_image_width"]
-    images = [self.process_image(img, *args, **kwargs) for img in images]
+    images = [process_image(img) for img in images]
     return self._preprocess(images, *args, **kwargs)
 
 def rec_process(self, batch_data):
