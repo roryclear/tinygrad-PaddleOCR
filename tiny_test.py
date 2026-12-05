@@ -125,6 +125,7 @@ def rec_process(self, batch_data):
 
 def rec_model_apply(self, input):
     batches = sample(self.batch_sampler, input)
+    results = []
     for batch_data in batches:
         pred = rec_process(self, batch_data)
         first_val = next(iter(pred.values()), None)
@@ -132,8 +133,8 @@ def rec_model_apply(self, input):
         for idx in range(n):
             item = {}
             for k, v in pred.items(): item[k] = v[idx]
-            yield self.result_class(item)
-
+            results.append(self.result_class(item))
+    return results
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
