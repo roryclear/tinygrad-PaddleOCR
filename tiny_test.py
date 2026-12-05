@@ -109,10 +109,21 @@ def sample(inputs):
     for input in inputs: batch.append(input, None, None, None)
     return batch
 
+def image_processor_preprocess(
+    self,
+    images,
+    *args,
+    image_like_kwargs=None,
+    **kwargs) -> BatchFeature:
+    kwargs = self._merge_and_standardize_kwargs(**kwargs)
+    self._validate_preprocess_kwargs(**kwargs)
+    image_like_kwargs = {} if image_like_kwargs is None else image_like_kwargs
+    return self._preprocess_image_like_inputs(images, *args, **image_like_kwargs, **kwargs)
+
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
     images = [Image.fromarray(img) for img in batch_raw_imgs]
-    model_inputs = self.image_processor(images=images, return_tensors="pt")
+    model_inputs = image_processor_preprocess(self.image_processor, images=images, return_tensors="pt")
     outputs = self.forward(model_inputs)
     texts, _ = self.postprocess(outputs)
     return texts
