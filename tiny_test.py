@@ -25,7 +25,7 @@ ocr = PaddleOCR(
 class BatchFeature(UserDict):
     def __init__(
         self,
-        data: dict[str, Any] | None = None
+        data=None
     ):
         super().__init__(data)
         for key, value in self.items():
@@ -114,10 +114,27 @@ def sample(self, inputs):
     if len(batch) > 0:
         yield batch
 
+def rec_process(self, batch_data):
+    batch_raw_imgs = self.read_op(imgs=batch_data.instances)
+    images = [Image.fromarray(img) for img in batch_raw_imgs]
+
+    model_inputs = self.preprocess_images(images=images)
+    outputs = self.forward(model_inputs)
+    texts, scores = self.postprocess(outputs)
+
+    return {
+        "input_path": batch_data.input_paths,
+        "page_index": batch_data.page_indexes,
+        "input_img": batch_raw_imgs,
+        "rec_text": texts,
+        "rec_score": scores,
+        "vis_font": [self.vis_font] * len(batch_raw_imgs),
+    }
+
 def rec_model_apply(self, input):
     batches = sample(self.batch_sampler, input)
     for batch_data in batches:
-        pred = self.process(batch_data)
+        pred = rec_process(self, batch_data)
         first_val = next(iter(pred.values()), None)
         n = len(first_val)
         for idx in range(n):
@@ -149,7 +166,6 @@ def predict(self, input):
             "rec_texts": [],
             "rec_scores": [],
             "rec_polys": [],
-            "vis_fonts": [],
         }
         for doc_preprocessor_res, dt_polys in zip(
             [image],
@@ -203,7 +219,6 @@ def predict(self, input):
         rec_res = sub_img_info_list[sno]["rec_res"]
         res["rec_texts"].append(rec_res["rec_text"])
         res["rec_scores"].append(rec_res["rec_score"])
-        res["vis_fonts"].append(rec_res["vis_font"])
         res["rec_polys"].append(dt_polys[sno])
     for res in results:
         if self.text_type == "general":
