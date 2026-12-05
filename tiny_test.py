@@ -106,13 +106,15 @@ def process(self, batch_data,):
 
 def sample(self, inputs):
     batch = ImgBatch()
+    batches = []
     for input in inputs:
         batch.append(input, None, None, None)
         if len(batch) == self.batch_size:
-            yield batch
+            batches.append(batch)
             batch = ImgBatch()
     if len(batch) > 0:
-        yield batch
+        batches.append(batch)
+    return batches
 
 def rec_process(self, batch_data):
     batch_raw_imgs = self.read_op(imgs=batch_data.instances)
