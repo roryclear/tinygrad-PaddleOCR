@@ -154,7 +154,7 @@ def _preprocess2(
     target_size = get_target_size(self, shape_list)
 
     for key, stacked_images in grouped_images.items():
-        stacked_images = self.resize(image=stacked_images, size=target_size, resample=resample, antialias=False)
+        stacked_images = tvF.resize(stacked_images,  (target_size.height, target_size.width), interpolation=2, antialias=False)
         stacked_images = stacked_images[:, [2, 1, 0], :, :]
         resized_images_grouped[key] = stacked_images
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
