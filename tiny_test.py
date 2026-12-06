@@ -15,6 +15,7 @@ from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
 from transformers.image_utils import make_flat_list_of_images
 from transformers.image_transforms import group_images_by_shape
+import math
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -112,6 +113,26 @@ def sample(inputs):
     for input in inputs: batch.append(input, None, None, None)
     return batch
 
+def get_target_size(self, shape_list: list[torch.Size]):
+    max_width = -1
+    max_height = -1
+    for height, width in shape_list:
+        if width > max_width:
+            max_width = width
+            max_height = height
+
+    default_height, default_width = self.size["height"], self.size["width"]
+    ratio = max(max_width / max_height, default_width / default_height)
+
+    target_width = int(default_height * ratio)
+    target_height = default_height
+
+    ratio = max_width / float(max_height)
+    if target_width >= math.ceil(default_height * ratio):
+        target_width = int(math.ceil(default_height * ratio))
+
+    return SizeDict(height=target_height, width=target_width)
+
 def _preprocess2(
     self,
     images: list["torch.Tensor"],
@@ -130,7 +151,7 @@ def _preprocess2(
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:] for image in images]
-    target_size = self.get_target_size(shape_list)
+    target_size = get_target_size(self, shape_list)
 
     for key, stacked_images in grouped_images.items():
         stacked_images = self.resize(image=stacked_images, size=target_size, resample=resample, antialias=False)
