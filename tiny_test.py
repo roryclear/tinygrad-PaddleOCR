@@ -133,6 +133,7 @@ def get_target_size(self, shape_list: list[torch.Size]):
 
     return SizeDict(height=target_height, width=target_width)
 
+
 def _preprocess2(
     self,
     images: list["torch.Tensor"],
@@ -162,7 +163,7 @@ def _preprocess2(
     grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=disable_grouping)
     processed_images_grouped = {}
     for key, stacked_images in grouped_images.items():
-        stacked_images = self.rescale_and_normalize(stacked_images, do_rescale, rescale_factor, do_normalize, image_mean, image_std)
+        stacked_images = self.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=True)
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
 
