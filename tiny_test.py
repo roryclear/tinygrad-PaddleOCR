@@ -202,13 +202,12 @@ def image_processor_preprocess(self, images, *args, **kwargs):
     return _preprocess2(self, images, *args, **kwargs) # todo un-batch and just use a loop?
 
 def rec_process(self, images):
-    batch_raw_imgs = [self.read_op.read(img) for img in images]
+    batch_raw_imgs = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in images]
     images = [Image.fromarray(img) for img in batch_raw_imgs]
     model_inputs = image_processor_preprocess(self.image_processor, images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
     texts, _ = self.postprocess(outputs)
     return texts
-
 
 def rec_model_apply(self, inputs):
     pred = rec_process(self, inputs)
