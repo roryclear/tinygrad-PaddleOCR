@@ -1,6 +1,5 @@
 from paddleocr import PaddleOCR
 from typing import Union, Optional
-from transformers.image_utils import SizeDict
 from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
 from transformers.image_transforms import reorder_images
@@ -125,14 +124,7 @@ def get_target_size(shape_list: list[torch.Size]):
 
 def _preprocess2(
     images: list["torch.Tensor"],
-    resample: "PILImageResampling | tvF.InterpolationMode | int | None",
-    do_rescale: bool,
-    rescale_factor: float,
-    do_normalize: bool,
-    image_mean: float | list[float] | None,
-    image_std: float | list[float] | None,
     do_pad: bool | None,
-    pad_size: SizeDict | None,
     disable_grouping: bool | None,
     **kwargs,
 ) -> BatchFeature:
@@ -154,15 +146,13 @@ def _preprocess2(
         stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
-
-    if do_pad and target_width < pad_size.width: # todo no if
-        processed_images = pad(processed_images, pad_size=pad_size, disable_grouping=disable_grouping)
+    if do_pad and target_width < 320: # todo no if
+        processed_images = pad(processed_images, disable_grouping=disable_grouping)
 
     return BatchFeature(data={"pixel_values": processed_images})
 
 def pad(
     images: list["torch.Tensor"],
-    pad_size: SizeDict = None,
     fill_value: int | None = 0,
     padding_mode: str | None = "constant",
     return_mask: bool = False,
@@ -171,7 +161,7 @@ def pad(
     **kwargs,
 ) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
 
-    pad_size = (pad_size.height, pad_size.width)
+    pad_size = (48, 320)
 
     grouped_images, grouped_images_index = group_images_by_shape(
         images, disable_grouping=disable_grouping, is_nested=is_nested
@@ -190,7 +180,7 @@ def pad(
     return processed_images
 
 def image_processor_preprocess(images, *args, **kwargs):
-    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'crop_size': None, 'pad_size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
+    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'crop_size': None, 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
     images = [process_image(img) for img in images]
     return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
 
