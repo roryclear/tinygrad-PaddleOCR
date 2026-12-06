@@ -2,7 +2,7 @@ from paddleocr import PaddleOCR
 from typing import Union, Optional
 from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
-from transformers.image_transforms import reorder_images
+from transformers.image_transforms import _reconstruct_nested_structure
 import numpy as np
 import inspect
 import cv2
@@ -67,7 +67,6 @@ def _preprocess(images):
     stacked_images = tvF.resize(grouped_images.float(), (resize_height, resize_width), interpolation=2, antialias=True)
 
     resized_images_grouped[0] = stacked_images
-
     resized_images = reorder_images(resized_images_grouped, {0: (0, 0)})
     target_sizes = [target_shape_per_shape[0]]
     grouped_images = resized_images[0].unsqueeze(0)
@@ -291,6 +290,16 @@ def _preprocess2(
 
     return BatchFeature(data={"pixel_values": processed_images})
 
+def reorder_images(
+    processed_images: dict[tuple[int, int], "torch.Tensor"],
+    grouped_images_index: dict[int | tuple[int, int], tuple[tuple[int, int], int]],
+) -> Union[list["torch.Tensor"], "torch.Tensor"]:
+
+    return [
+        processed_images[grouped_images_index[i][0]][grouped_images_index[i][1]]
+        for i in range(len(grouped_images_index))
+    ]
+
 def pad(
     images: list["torch.Tensor"],
     fill_value: int | None = 0,
@@ -316,7 +325,7 @@ def pad(
         processed_images_grouped[shape] = stacked_images
 
 
-    processed_images = reorder_images(processed_images_grouped, grouped_images_index, is_nested=is_nested)
+    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     return processed_images
 
 def image_processor_preprocess(images, *args, **kwargs):
