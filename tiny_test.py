@@ -9,7 +9,6 @@ from PIL import Image
 import torch
 from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
-from transformers.image_transforms import _iterate_items
 import math
 
 ocr = PaddleOCR(
@@ -257,6 +256,15 @@ def get_target_size(shape_list: list[torch.Size]):
         target_width = int(math.ceil(default_height * ratio))
 
     return target_height, target_width
+
+def _iterate_items(items, is_nested: bool):
+    if is_nested:
+        for i, row in enumerate(items):
+            for j, item in enumerate(row):
+                yield (i, j), item
+    else:
+        for i, item in enumerate(items):
+            yield i, item
 
 def group_images_by_shape(
     images: Union[list["torch.Tensor"], "torch.Tensor"],
