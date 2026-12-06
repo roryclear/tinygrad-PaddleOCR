@@ -1,6 +1,6 @@
 from paddleocr import PaddleOCR
 from typing import Union, Optional
-from transformers.image_utils import SizeDict, pil_torch_interpolation_mapping
+from transformers.image_utils import SizeDict
 from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
 from transformers.image_transforms import reorder_images
@@ -65,10 +65,8 @@ def _preprocess(images):
     target_shape_per_shape = {}
     resize_size, target_shape = get_image_size(grouped_images[0], None)
     target_shape_per_shape[0] = target_shape
-
-    interpolation = pil_torch_interpolation_mapping[2]
     new_size = (resize_size.height, resize_size.width) # todo remove sizedict
-    stacked_images = tvF.resize(grouped_images.float(), new_size, interpolation=interpolation, antialias=True)
+    stacked_images = tvF.resize(grouped_images.float(), new_size, interpolation=2, antialias=True)
 
     resized_images_grouped[0] = stacked_images
 
