@@ -86,6 +86,27 @@ def preprocess(image):
     images = process_image(image)
     return _preprocess([images])
 
+def _get_mini_boxes(contour):
+    bounding_box = cv2.minAreaRect(contour)
+    points = sorted(cv2.boxPoints(bounding_box), key=lambda x: x[0])
+
+    index_1, index_2, index_3, index_4 = 0, 1, 2, 3
+    if points[1][1] > points[0][1]:
+        index_1 = 0
+        index_4 = 1
+    else:
+        index_1 = 1
+        index_4 = 0
+    if points[3][1] > points[2][1]:
+        index_2 = 2
+        index_3 = 3
+    else:
+        index_2 = 3
+        index_3 = 2
+
+    box = [points[index_1], points[index_2], points[index_3], points[index_4]]
+    return box, min(bounding_box[1])
+
 def _boxes_from_bitmap(
     self,
     prediction: np.ndarray,
@@ -111,13 +132,13 @@ def _boxes_from_bitmap(
     scores = []
     for index in range(num_contours):
         contour = contours[index]
-        points, short_side_length = self._get_mini_boxes(contour)
+        points, short_side_length = _get_mini_boxes(contour)
         if short_side_length < min_size: continue
         points = np.array(points)
         score = self._get_box_score(prediction, points.reshape(-1, 2))
         if box_threshold > score: continue
         box = self._unclip(points, unclip_ratio).reshape(-1, 1, 2)
-        box, short_side_length = self._get_mini_boxes(box)
+        box, short_side_length = _get_mini_boxes(box)
         if short_side_length < min_size + 2: continue
 
         box = np.array(box)
