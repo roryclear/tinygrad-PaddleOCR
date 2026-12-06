@@ -2,7 +2,6 @@ from paddleocr import PaddleOCR
 from typing import Union, Optional
 from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
-from transformers.image_transforms import _reconstruct_nested_structure
 import numpy as np
 import inspect
 import cv2
@@ -10,8 +9,7 @@ from PIL import Image
 import torch
 from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
-from transformers.image_utils import make_flat_list_of_images
-from transformers.image_transforms import group_images_by_shape
+from transformers.image_transforms import _iterate_items
 import math
 
 ocr = PaddleOCR(
@@ -260,6 +258,21 @@ def get_target_size(shape_list: list[torch.Size]):
 
     return target_height, target_width
 
+def group_images_by_shape(
+    images: Union[list["torch.Tensor"], "torch.Tensor"],
+    *paired_inputs,
+    disable_grouping: bool | None,
+    is_nested: bool = False,
+) -> tuple[dict, ...]:
+    grouped_images_index = {key: (key, 0) for key, _ in _iterate_items(images, is_nested)}
+    grouped_images = {key: img.unsqueeze(0) for key, img in _iterate_items(images, is_nested)}
+    paired_grouped_values = [
+        dict.fromkeys(grouped_images, None)
+        if paired_list is None
+        else {key: [item] for key, item in _iterate_items(paired_list, is_nested)}
+        for paired_list in paired_inputs
+    ]
+    return grouped_images, *paired_grouped_values, grouped_images_index
 
 def _preprocess2(
     images: list["torch.Tensor"],
