@@ -121,6 +121,34 @@ def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
     cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
     return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
 
+def _unclip(contour_box, unclip_ratio):
+    polygon = contour_box.reshape(-1, 2).astype(np.float32)
+    perimeter = cv2.arcLength(polygon, True)
+    area = cv2.contourArea(polygon)
+    offset_distance = area * unclip_ratio / perimeter
+
+    edges = np.roll(polygon, -1, axis=0) - polygon
+    edge_lengths = np.linalg.norm(edges, axis=1, keepdims=True)
+    edge_directions = edges / np.maximum(edge_lengths, 1e-6)
+
+
+    normals = np.stack([edge_directions[:, 1], -edge_directions[:, 0]], axis=1)
+    shifted_points = polygon + offset_distance * normals
+
+    prev_shifted_points = np.roll(shifted_points, 1, axis=0)
+    prev_edge_directions = np.roll(edge_directions, 1, axis=0)
+
+    cross_product = (prev_edge_directions[:, 0] * edge_directions[:, 1] - prev_edge_directions[:, 1] * edge_directions[:, 0])
+
+    is_parallel_mask = np.abs(cross_product) < 1e-6
+    cross_product_safe = np.where(is_parallel_mask, 1.0, cross_product)
+
+    vec_to_current = shifted_points - prev_shifted_points
+    intersection_param = (vec_to_current[:, 0] * edge_directions[:, 1] - vec_to_current[:, 1] * edge_directions[:, 0]) / cross_product_safe
+
+    new_vertices = prev_shifted_points + prev_edge_directions * intersection_param[:, None]
+    return np.array([new_vertices.astype(np.float32)])
+
 def _boxes_from_bitmap(
     self,
     prediction: np.ndarray,
@@ -151,7 +179,7 @@ def _boxes_from_bitmap(
         points = np.array(points)
         score = _get_box_score(prediction, points.reshape(-1, 2))
         if box_threshold > score: continue
-        box = self._unclip(points, unclip_ratio).reshape(-1, 1, 2)
+        box = _unclip(points, unclip_ratio).reshape(-1, 1, 2)
         box, short_side_length = _get_mini_boxes(box)
         if short_side_length < min_size + 2: continue
 
