@@ -324,14 +324,31 @@ def image_processor_preprocess(images, *args, **kwargs):
     images = [process_image(img) for img in images]
     return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
 
+def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
+    logits = predictions.last_hidden_state
+    batch_size = logits.shape[0]
+
+    _, preds_idx = logits.max(dim=-1)
+    results = []
+    for idx in range(batch_size):
+        selection = torch.ones(len(preds_idx[idx]), dtype=torch.bool, device=preds_idx.device)
+        selection[1:] = preds_idx[idx][1:] != preds_idx[idx][:-1]
+        selection &= preds_idx[idx] != 0
+
+        character_list = []
+        for text_id in preds_idx[idx][selection]: character_list.append(self.character_list[text_id])
+
+        results.append("".join(character_list))
+
+    return results
+
 def rec_process(self, images):
     batch_raw_imgs = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in images]
     images = [Image.fromarray(img) for img in batch_raw_imgs]
     model_inputs = image_processor_preprocess(images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
-    results = self.image_processor.post_process_text_recognition(outputs)
-    texts = [r["text"] for r in results]
-    return texts
+    results = post_process_text_recognition(self.image_processor, outputs)
+    return results
 
 def rec_model_apply(self, inputs):
     pred = rec_process(self, inputs)
