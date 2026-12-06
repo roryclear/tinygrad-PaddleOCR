@@ -108,15 +108,14 @@ def process(self, batch_data,):
 
     return polys[0]
 
-def get_target_size(self, shape_list: list[torch.Size]):
+def get_target_size(shape_list: list[torch.Size]):
     max_width = -1
     max_height = -1
     for height, width in shape_list:
         if width > max_width:
             max_width = width
             max_height = height
-
-    default_height, default_width = self.size["height"], self.size["width"]
+    default_height, default_width = 48, 320
     ratio = max(max_width / max_height, default_width / default_height)
 
     target_width = int(default_height * ratio)
@@ -130,7 +129,6 @@ def get_target_size(self, shape_list: list[torch.Size]):
 
 
 def _preprocess2(
-    self,
     images: list["torch.Tensor"],
     resample: "PILImageResampling | tvF.InterpolationMode | int | None",
     do_rescale: bool,
@@ -147,7 +145,7 @@ def _preprocess2(
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:] for image in images]
-    target_size = get_target_size(self, shape_list)
+    target_size = get_target_size(shape_list)
 
     for key, stacked_images in grouped_images.items():
         stacked_images = tvF.resize(stacked_images,  (target_size.height, target_size.width), interpolation=2, antialias=False)
@@ -196,15 +194,15 @@ def pad(
     processed_images = reorder_images(processed_images_grouped, grouped_images_index, is_nested=is_nested)
     return processed_images
 
-def image_processor_preprocess(self, images, *args, **kwargs):
+def image_processor_preprocess(images, *args, **kwargs):
     kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'crop_size': None, 'pad_size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
     images = [process_image(img) for img in images]
-    return _preprocess2(self, images, *args, **kwargs) # todo un-batch and just use a loop?
+    return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
 
 def rec_process(self, images):
     batch_raw_imgs = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in images]
     images = [Image.fromarray(img) for img in batch_raw_imgs]
-    model_inputs = image_processor_preprocess(self.image_processor, images=images, return_tensors="pt",)
+    model_inputs = image_processor_preprocess(images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
     texts, _ = self.postprocess(outputs)
     return texts
