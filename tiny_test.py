@@ -86,6 +86,19 @@ def preprocess(image):
     images = process_image(image)
     return _preprocess([images])
 
+def postprocess(self, outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
+    predictions = self.image_processor.post_process_object_detection(
+        outputs,
+        threshold=threshold,
+        target_sizes=target_sizes,
+        box_threshold=box_threshold,
+        unclip_ratio=unclip_ratio,
+    )
+
+    polys = [self._normalize_dt_polys(pred["boxes"]) for pred in predictions]
+    scores = [self._normalize_dt_scores(pred["scores"]) for pred in predictions]
+    return polys, scores
+
 def process(self, batch_data,):  
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
@@ -94,11 +107,9 @@ def process(self, batch_data,):
     backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
-
     logits = self.infer.head(hidden_state)
     outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
-    polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
-
+    polys, _ = postprocess(self, outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
     return polys[0]
 
 def get_target_size(shape_list: list[torch.Size]):
