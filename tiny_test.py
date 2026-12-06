@@ -121,7 +121,7 @@ def get_target_size(shape_list: list[torch.Size]):
     if target_width >= math.ceil(default_height * ratio):
         target_width = int(math.ceil(default_height * ratio))
 
-    return SizeDict(height=target_height, width=target_width)
+    return target_height, target_width
 
 
 def _preprocess2(
@@ -141,10 +141,10 @@ def _preprocess2(
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:] for image in images]
-    target_size = get_target_size(shape_list)
+    target_height, target_width = get_target_size(shape_list)
 
     for key, stacked_images in grouped_images.items():
-        stacked_images = tvF.resize(stacked_images,  (target_size.height, target_size.width), interpolation=2, antialias=False)
+        stacked_images = tvF.resize(stacked_images,  (target_height, target_width), interpolation=2, antialias=False)
         stacked_images = stacked_images[:, [2, 1, 0], :, :]
         resized_images_grouped[key] = stacked_images
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
@@ -156,7 +156,7 @@ def _preprocess2(
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
 
-    if do_pad and target_size.width < pad_size.width: # todo no if
+    if do_pad and target_width < pad_size.width: # todo no if
         processed_images = pad(processed_images, pad_size=pad_size, disable_grouping=disable_grouping)
 
     return BatchFeature(data={"pixel_values": processed_images})
