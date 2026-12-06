@@ -108,11 +108,6 @@ def process(self, batch_data,):
 
     return polys[0]
 
-def sample(inputs):
-    batch = ImgBatch()
-    for input in inputs: batch.append(input, None, None, None)
-    return batch
-
 def get_target_size(self, shape_list: list[torch.Size]):
     max_width = -1
     max_height = -1
@@ -206,20 +201,18 @@ def image_processor_preprocess(self, images, *args, **kwargs):
     images = [process_image(img) for img in images]
     return _preprocess2(self, images, *args, **kwargs) # todo un-batch and just use a loop?
 
-def rec_process(self, batch_data):
-    batch_raw_imgs = self.read_op(imgs=batch_data.instances)
+def rec_process(self, images):
+    batch_raw_imgs = [self.read_op.read(img) for img in images]
     images = [Image.fromarray(img) for img in batch_raw_imgs]
-    model_inputs = image_processor_preprocess(self.image_processor, images=images, return_tensors="pt")
+    model_inputs = image_processor_preprocess(self.image_processor, images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
     texts, _ = self.postprocess(outputs)
     return texts
 
-def rec_model_apply(self, input):
-    batches = sample(input)
-    results = []
-    pred = rec_process(self, batches)
-    for p in pred: results.append({"rec_text": p})
-    return results
+
+def rec_model_apply(self, inputs):
+    pred = rec_process(self, inputs)
+    return [{"rec_text": p} for p in pred]
 
 def predict(self, input):
     model_settings = {'use_doc_preprocessor': False, 'use_textline_orientation': False}
