@@ -86,8 +86,27 @@ def preprocess(image):
     images = process_image(image)
     return _preprocess([images])
 
+def post_process_object_detection(
+    self,
+    predictions,
+    threshold: float = 0.3,
+    target_sizes: list[tuple[int, int]] | TensorType | None = None,
+    box_threshold: float = 0.6,
+    max_candidates: int = 1000,
+    min_size: int = 3,
+    unclip_ratio: float = 1.5,
+):
+    results = []
+    prediction = predictions.last_hidden_state[0][0, :, :].cpu().detach().numpy()
+    size = target_sizes[0].cpu().detach().numpy()
+    src_height, src_width = size
+    mask = prediction > threshold
+    boxes, scores = self._boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
+    return results
+
 def postprocess(self, outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
-    predictions = self.image_processor.post_process_object_detection(
+    predictions = post_process_object_detection(self.image_processor,
         outputs,
         threshold=threshold,
         target_sizes=target_sizes,
