@@ -107,6 +107,20 @@ def _get_mini_boxes(contour):
     box = [points[index_1], points[index_2], points[index_3], points[index_4]]
     return box, min(bounding_box[1])
 
+def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
+    height, width = bitmap.shape[:2]
+    box = polygon_bounding_box.copy()
+    xmin = max(0, min(math.floor(box[:, 0].min()), width - 1))
+    xmax = max(0, min(math.ceil(box[:, 0].max()), width - 1))
+    ymin = max(0, min(math.floor(box[:, 1].min()), height - 1))
+    ymax = max(0, min(math.ceil(box[:, 1].max()), height - 1))
+
+    mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
+    box[:, 0] = box[:, 0] - xmin
+    box[:, 1] = box[:, 1] - ymin
+    cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
+    return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+
 def _boxes_from_bitmap(
     self,
     prediction: np.ndarray,
@@ -135,7 +149,7 @@ def _boxes_from_bitmap(
         points, short_side_length = _get_mini_boxes(contour)
         if short_side_length < min_size: continue
         points = np.array(points)
-        score = self._get_box_score(prediction, points.reshape(-1, 2))
+        score = _get_box_score(prediction, points.reshape(-1, 2))
         if box_threshold > score: continue
         box = self._unclip(points, unclip_ratio).reshape(-1, 1, 2)
         box, short_side_length = _get_mini_boxes(box)
