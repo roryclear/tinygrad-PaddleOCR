@@ -95,8 +95,7 @@ def process(self, batch_data,):
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
 
-    outputs = BaseModelOutputWithNoAttention(last_hidden_state=hidden_state, hidden_states=backbone_outputs.hidden_states,)
-    logits = self.infer.head(outputs.last_hidden_state)
+    logits = self.infer.head(hidden_state)
     outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
     polys, _ = self.postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
 
