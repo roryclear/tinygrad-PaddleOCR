@@ -202,13 +202,7 @@ def pad(
     return processed_images
 
 def image_processor_preprocess(self, images, *args, **kwargs):
-    kwargs = self._merge_and_standardize_kwargs(**kwargs)
-    del kwargs["character_list"]
-    del kwargs["do_convert_rgb"]
-    del kwargs["data_format"]
-    del kwargs["input_data_format"]
-    del kwargs["image_seq_length"]
-    del kwargs["max_image_width"]
+    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'crop_size': None, 'pad_size': SizeDict(height=48, width=320, longest_edge=None, shortest_edge=None, max_height=None, max_width=None, min_pixels=None, max_pixels=None), 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
     images = [process_image(img) for img in images]
     return _preprocess2(self, images, *args, **kwargs) # todo un-batch and just use a loop?
 
