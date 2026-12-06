@@ -150,7 +150,6 @@ def _unclip(contour_box, unclip_ratio):
     return np.array([new_vertices.astype(np.float32)])
 
 def _boxes_from_bitmap(
-    self,
     prediction: np.ndarray,
     bitmap: np.ndarray,
     dest_width: int,
@@ -193,7 +192,6 @@ def _boxes_from_bitmap(
     return np.array(boxes, dtype=np.int16), scores
 
 def post_process_object_detection(
-    self,
     predictions,
     threshold: float = 0.3,
     target_sizes: list[tuple[int, int]] | TensorType | None = None,
@@ -207,7 +205,7 @@ def post_process_object_detection(
     size = target_sizes[0].cpu().detach().numpy()
     src_height, src_width = size
     mask = prediction > threshold
-    boxes, scores = _boxes_from_bitmap(self, prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
     results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
     return results
 
@@ -219,8 +217,8 @@ def _normalize_dt_scores(scores) -> np.ndarray:
     dt_scores = scores.detach().cpu().numpy().astype(np.float32, copy=False)
     return dt_scores
 
-def postprocess(self, outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
-    predictions = post_process_object_detection(self.image_processor,
+def postprocess(outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
+    predictions = post_process_object_detection(
         outputs,
         threshold=threshold,
         target_sizes=target_sizes,
@@ -241,7 +239,7 @@ def process(self, batch_data,):
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
     outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
-    polys, _ = postprocess(self, outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
+    polys, _ = postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
     return polys[0]
 
 def get_target_size(shape_list: list[torch.Size]):
@@ -331,7 +329,8 @@ def rec_process(self, images):
     images = [Image.fromarray(img) for img in batch_raw_imgs]
     model_inputs = image_processor_preprocess(images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
-    texts, _ = self.postprocess(outputs)
+    results = self.image_processor.post_process_text_recognition(outputs)
+    texts = [r["text"] for r in results]
     return texts
 
 def rec_model_apply(self, inputs):
