@@ -86,6 +86,49 @@ def preprocess(image):
     images = process_image(image)
     return _preprocess([images])
 
+def _boxes_from_bitmap(
+    self,
+    prediction: np.ndarray,
+    bitmap: np.ndarray,
+    dest_width: int,
+    dest_height: int,
+    box_threshold: float,
+    unclip_ratio: float,
+    min_size: int,
+    max_candidates: int,
+):
+    height, width = bitmap.shape
+    width_scale = dest_width / width
+    height_scale = dest_height / height
+
+    outs = cv2.findContours((bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    contours = outs[1] if len(outs) == 3 else outs[0]
+
+    num_contours = min(len(contours), max_candidates)
+
+    boxes = []
+    scores = []
+    for index in range(num_contours):
+        contour = contours[index]
+        points, short_side_length = self._get_mini_boxes(contour)
+        if short_side_length < min_size: continue
+        points = np.array(points)
+        score = self._get_box_score(prediction, points.reshape(-1, 2))
+        if box_threshold > score: continue
+        box = self._unclip(points, unclip_ratio).reshape(-1, 1, 2)
+        box, short_side_length = self._get_mini_boxes(box)
+        if short_side_length < min_size + 2: continue
+
+        box = np.array(box)
+        for i in range(box.shape[0]):
+            box[i, 0] = max(0, min(round(box[i, 0] * width_scale), dest_width))
+            box[i, 1] = max(0, min(round(box[i, 1] * height_scale), dest_height))
+
+        boxes.append(box.astype(np.int16))
+        scores.append(score)
+    return np.array(boxes, dtype=np.int16), scores
+
 def post_process_object_detection(
     self,
     predictions,
@@ -101,7 +144,7 @@ def post_process_object_detection(
     size = target_sizes[0].cpu().detach().numpy()
     src_height, src_width = size
     mask = prediction > threshold
-    boxes, scores = self._boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    boxes, scores = _boxes_from_bitmap(self, prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
     results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
     return results
 
