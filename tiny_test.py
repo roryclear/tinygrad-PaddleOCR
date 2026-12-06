@@ -54,7 +54,7 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
     resize_height = max(int(round(resize_height / 32) * 32), 32)
     resize_width = max(int(round(resize_width / 32) * 32), 32)
 
-    return SizeDict(height=resize_height, width=resize_width), torch.tensor(
+    return resize_height, resize_width, torch.tensor(
         [height, width], dtype=torch.float32, device=image.device
     )
 
@@ -63,10 +63,9 @@ def _preprocess(images):
     grouped_images = images[0].unsqueeze(0)
     resized_images_grouped = {}
     target_shape_per_shape = {}
-    resize_size, target_shape = get_image_size(grouped_images[0], None)
+    resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
     target_shape_per_shape[0] = target_shape
-    new_size = (resize_size.height, resize_size.width) # todo remove sizedict
-    stacked_images = tvF.resize(grouped_images.float(), new_size, interpolation=2, antialias=True)
+    stacked_images = tvF.resize(grouped_images.float(), (resize_height, resize_width), interpolation=2, antialias=True)
 
     resized_images_grouped[0] = stacked_images
 
