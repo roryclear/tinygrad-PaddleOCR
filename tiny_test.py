@@ -211,6 +211,14 @@ def post_process_object_detection(
     results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
     return results
 
+def _normalize_dt_polys(boxes) -> np.ndarray:
+    polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
+    return polys
+
+def _normalize_dt_scores(scores) -> np.ndarray:
+    dt_scores = scores.detach().cpu().numpy().astype(np.float32, copy=False)
+    return dt_scores
+
 def postprocess(self, outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
     predictions = post_process_object_detection(self.image_processor,
         outputs,
@@ -219,9 +227,8 @@ def postprocess(self, outputs, *, threshold, target_sizes, box_threshold, unclip
         box_threshold=box_threshold,
         unclip_ratio=unclip_ratio,
     )
-
-    polys = [self._normalize_dt_polys(pred["boxes"]) for pred in predictions]
-    scores = [self._normalize_dt_scores(pred["scores"]) for pred in predictions]
+    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+    scores = [_normalize_dt_scores(pred["scores"]) for pred in predictions]
     return polys, scores
 
 def process(self, batch_data,):  
