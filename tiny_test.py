@@ -167,10 +167,39 @@ def _preprocess2(
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
 
-    if do_pad and target_size.width < pad_size.width:
-        processed_images = self.pad(processed_images, pad_size=pad_size, disable_grouping=disable_grouping)
+    if do_pad and target_size.width < pad_size.width: # todo no if
+        processed_images = pad(processed_images, pad_size=pad_size, disable_grouping=disable_grouping)
 
     return BatchFeature(data={"pixel_values": processed_images})
+
+def pad(
+    images: list["torch.Tensor"],
+    pad_size: SizeDict = None,
+    fill_value: int | None = 0,
+    padding_mode: str | None = "constant",
+    return_mask: bool = False,
+    disable_grouping: bool | None = False,
+    is_nested: bool | None = False,
+    **kwargs,
+) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
+
+    pad_size = (pad_size.height, pad_size.width)
+
+    grouped_images, grouped_images_index = group_images_by_shape(
+        images, disable_grouping=disable_grouping, is_nested=is_nested
+    )
+    processed_images_grouped = {}
+    for shape, stacked_images in grouped_images.items():
+        image_size = stacked_images.shape[-2:]
+        padding_height = pad_size[0] - image_size[0]
+        padding_width = pad_size[1] - image_size[1]
+        padding = (0, 0, padding_width, padding_height)
+        stacked_images = tvF.pad(stacked_images, padding, fill=fill_value, padding_mode=padding_mode)
+        processed_images_grouped[shape] = stacked_images
+
+
+    processed_images = reorder_images(processed_images_grouped, grouped_images_index, is_nested=is_nested)
+    return processed_images
 
 def image_processor_preprocess(self, images, *args, **kwargs):
     kwargs = self._merge_and_standardize_kwargs(**kwargs)
