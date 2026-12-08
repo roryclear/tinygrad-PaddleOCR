@@ -111,10 +111,9 @@ def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
 def _expand_box(points, ratio): # ai slop that replaces _unclip...seems to work
     rect = cv2.minAreaRect(points)
     (cx, cy), (w, h), angle = rect
-    distance = (w * h * ratio) / (2 * (w + h))
+    distance = (w * h * ratio) / (2 * max(w + h, 1e-6))
     expanded_rect = ((cx, cy), (w + 2 * distance, h + 2 * distance), angle)
     return cv2.boxPoints(expanded_rect)
-
 
 def _boxes_from_bitmap(
     prediction: np.ndarray,
@@ -140,21 +139,19 @@ def _boxes_from_bitmap(
     for index in range(num_contours):
         contour = contours[index]
         points, short_side_length = _get_mini_boxes(contour)
-        if short_side_length < min_size: continue
         points = np.array(points)
         score = _get_box_score(prediction, points.reshape(-1, 2))
-        if box_threshold > score: continue
         box = _expand_box(points, unclip_ratio)
         box, short_side_length = _get_mini_boxes(box)
-        if short_side_length < min_size + 2: continue
 
         box = np.array(box)
         for i in range(box.shape[0]):
             box[i, 0] = max(0, min(round(box[i, 0] * width_scale), dest_width))
             box[i, 1] = max(0, min(round(box[i, 1] * height_scale), dest_height))
 
-        boxes.append(box.astype(np.int16))
-        scores.append(score)
+        if short_side_length >= min_size + 2 and score >= box_threshold:
+            boxes.append(box.astype(np.int16))
+            scores.append(score)
     return np.array(boxes, dtype=np.int16), scores
 
 def post_process_object_detection(
