@@ -247,21 +247,8 @@ def _iterate_items(items, is_nested: bool):
         for i, item in enumerate(items):
             yield i, item
 
-def group_images_by_shape(
-    images: Union[list["torch.Tensor"], "torch.Tensor"],
-    *paired_inputs,
-    disable_grouping: bool | None,
-    is_nested: bool = False,
-) -> tuple[dict, ...]:
-    grouped_images_index = {key: (key, 0) for key, _ in _iterate_items(images, is_nested)}
-    grouped_images = {key: img.unsqueeze(0) for key, img in _iterate_items(images, is_nested)}
-    paired_grouped_values = [
-        dict.fromkeys(grouped_images, None)
-        if paired_list is None
-        else {key: [item] for key, item in _iterate_items(paired_list, is_nested)}
-        for paired_list in paired_inputs
-    ]
-    return grouped_images, *paired_grouped_values, grouped_images_index
+def group_images_by_shape(images: Union[list["torch.Tensor"], "torch.Tensor"]) -> tuple[dict, ...]:
+    return {key: img.unsqueeze(0) for key, img in _iterate_items(images, False)}
 
 def reorder_images(
     processed_images: dict[tuple[int, int], "torch.Tensor"],
@@ -285,9 +272,8 @@ def pad(
 
     pad_size = (48, 320)
 
-    grouped_images, grouped_images_index = group_images_by_shape(
-        images, disable_grouping=disable_grouping, is_nested=is_nested
-    )
+    grouped_images = group_images_by_shape(images)
+    grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
     for shape, stacked_images in grouped_images.items():
         image_size = stacked_images.shape[-2:]
@@ -304,7 +290,8 @@ def pad(
 def image_processor_preprocess(img):
     images = [process_image(img)]
 
-    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=None)
+    grouped_images = group_images_by_shape(images)
+    grouped_images_index = {0: (0, 0)}
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:] for image in images]
@@ -316,7 +303,8 @@ def image_processor_preprocess(img):
         resized_images_grouped[key] = stacked_images
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
 
-    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=None)
+    grouped_images = group_images_by_shape(resized_images)
+    grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
     for key, stacked_images in grouped_images.items():
         stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
