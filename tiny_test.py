@@ -209,22 +209,6 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-def _normalize_dt_scores(scores) -> np.ndarray:
-    dt_scores = scores.detach().cpu().numpy().astype(np.float32, copy=False)
-    return dt_scores
-
-def postprocess(outputs, *, threshold, target_sizes, box_threshold, unclip_ratio):
-    predictions = post_process_object_detection(
-        outputs,
-        threshold=threshold,
-        target_sizes=target_sizes,
-        box_threshold=box_threshold,
-        unclip_ratio=unclip_ratio,
-    )
-    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
-    scores = [_normalize_dt_scores(pred["scores"]) for pred in predictions]
-    return polys, scores
-
 def process(self, batch_data,):  
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
@@ -235,7 +219,16 @@ def process(self, batch_data,):
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
     outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
-    polys, _ = postprocess(outputs, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5))
+
+    predictions = post_process_object_detection(
+        outputs,
+        threshold=0.3,
+        target_sizes=model_inputs["target_sizes"],
+        box_threshold=0.6,
+        unclip_ratio=(1.5),
+    )
+    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+
     return polys[0]
 
 def get_target_size(shape_list: list[torch.Size]):
