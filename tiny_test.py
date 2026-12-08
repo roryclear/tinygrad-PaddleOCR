@@ -365,21 +365,18 @@ def rec_process(self, img):
 
 def ocr_inf(input):
     image = read(input)
-
     det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, [image])
-    dt_polys = ocr.paddlex_pipeline._pipeline._sort_boxes(det_results)
-
-    all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, dt_polys))
+    all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
     rec_results = []
     for sub in all_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
     return rec_results
 
 result = ocr_inf("zonda.jpg")
 print(result)
-assert result == ['沪A·911M5', '粤Z·82H8港', 'S', 'AUTO', 'AG', 'GESPOT']
+assert result == ['GESPOT', 'AG', 'AUTO', 'S', '粤Z·82H8港', '沪A·911M5']
 result = ocr_inf("f1.jpg")
 print(result)
-assert result == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
+assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
 result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
