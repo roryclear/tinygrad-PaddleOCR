@@ -156,8 +156,7 @@ def _boxes_from_bitmap(
     height_scale = dest_height / height
 
     outs = cv2.findContours((bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-
-    contours = outs[1] if len(outs) == 3 else outs[0]
+    contours = outs[0]
 
     num_contours = min(len(contours), max_candidates)
 
