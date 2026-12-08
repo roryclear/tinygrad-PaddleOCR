@@ -275,13 +275,13 @@ def pad(
     grouped_images = group_images_by_shape(images)
     grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
-    for shape, stacked_images in grouped_images.items():
+    for _, stacked_images in grouped_images.items():
         image_size = stacked_images.shape[-2:]
         padding_height = pad_size[0] - image_size[0]
         padding_width = pad_size[1] - image_size[1]
         padding = (0, 0, padding_width, padding_height)
         stacked_images = tvF.pad(stacked_images, padding, fill=fill_value, padding_mode=padding_mode)
-        processed_images_grouped[shape] = stacked_images
+        processed_images_grouped[0] = stacked_images
 
 
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
@@ -297,18 +297,18 @@ def image_processor_preprocess(img):
     shape_list = [image.shape[-2:] for image in images]
     target_height, target_width = get_target_size(shape_list)
 
-    for key, stacked_images in grouped_images.items():
+    for _, stacked_images in grouped_images.items():
         stacked_images = tvF.resize(stacked_images,  (target_height, target_width), interpolation=2, antialias=False)
         stacked_images = stacked_images[:, [2, 1, 0], :, :]
-        resized_images_grouped[key] = stacked_images
+        resized_images_grouped[0] = stacked_images
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
 
     grouped_images = group_images_by_shape(resized_images)
     grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
-    for key, stacked_images in grouped_images.items():
+    for _, stacked_images in grouped_images.items():
         stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
-        processed_images_grouped[key] = stacked_images
+        processed_images_grouped[0] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     if target_width < 320: # todo no if
         processed_images = pad(processed_images, disable_grouping=None)
