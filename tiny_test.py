@@ -364,10 +364,6 @@ def rec_process(self, images):
     results = post_process_text_recognition(self.image_processor, outputs)
     return results
 
-def rec_model_apply(self, inputs):
-    pred = rec_process(self, inputs)
-    return [{"rec_text": p} for p in pred]
-
 def ocr_inf(input):
     image = read(input)
 
@@ -394,11 +390,11 @@ def ocr_inf(input):
         for x in sorted_subs_info
     ]
 
-    rec_results = rec_model_apply(ocr.paddlex_pipeline._pipeline.text_rec_model, sorted_subs)
+    rec_results = rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sorted_subs)
 
     rec_texts = [None] * len(all_subs)
 
-    for info, result in zip(sorted_subs_info, rec_results): rec_texts[info["sub_img_id"]] = result["rec_text"]
+    for info, result in zip(sorted_subs_info, rec_results): rec_texts[info["sub_img_id"]] = result
 
     return rec_texts
 
