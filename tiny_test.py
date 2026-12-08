@@ -75,8 +75,7 @@ def preprocess(image):
     processed_images_grouped[0] = stacked_images
 
     pixel_values = reorder_images(processed_images_grouped, {0: (0, 0)})
-
-    return BatchFeature(data={"pixel_values": pixel_values, "target_sizes": target_sizes})
+    return torch.stack(pixel_values), torch.stack(target_sizes)
 
 
 def _get_mini_boxes(contour):
@@ -209,13 +208,13 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
 def process(self, image):  
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
-    model_inputs = preprocess(image=image)
-    backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
+    pixel_values, target_sizes = preprocess(image=image)
+    backbone_outputs = self.infer.model.backbone(pixel_values)
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
 
-    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5),)
+    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
     polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
 
     return polys[0]
