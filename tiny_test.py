@@ -370,32 +370,16 @@ def ocr_inf(input):
     dt_polys = ocr.paddlex_pipeline._pipeline._sort_boxes(det_results)
 
     all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, dt_polys))
-
-    sub_img_info = [
-        {
-            "sub_img_id": i,
-            "sub_img_ratio": img.shape[1] / float(img.shape[0]),
-        }
-        for i, img in enumerate(all_subs)
-    ]
-
-    sorted_subs_info = sorted(sub_img_info, key=lambda x: x["sub_img_ratio"])
-
     rec_results = []
     for sub in all_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
-
-    rec_texts = [None] * len(all_subs)
-
-    for info, result in zip(sorted_subs_info, rec_results): rec_texts[info["sub_img_id"]] = result
-
-    return rec_texts
+    return rec_results
 
 result = ocr_inf("zonda.jpg")
 print(result)
-assert result == ['粤Z·82H8港', 'AUTO', 'GESPOT', 'S', '沪A·911M5', 'AG']
+assert result == ['沪A·911M5', '粤Z·82H8港', 'S', 'AUTO', 'AG', 'GESPOT']
 result = ocr_inf("f1.jpg")
 print(result)
-assert result == ['FILRK', 'Sun', 'KENWOOD', 'KENWOOD', 'BMWJapan']
+assert result == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
 result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
