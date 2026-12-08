@@ -260,15 +260,7 @@ def reorder_images(
         for i in range(len(grouped_images_index))
     ]
 
-def pad(
-    images: list["torch.Tensor"],
-    fill_value: int | None = 0,
-    padding_mode: str | None = "constant",
-    return_mask: bool = False,
-    disable_grouping: bool | None = False,
-    is_nested: bool | None = False,
-    **kwargs,
-) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
+def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
 
     pad_size = (48, 320)
 
@@ -281,7 +273,7 @@ def pad(
     padding_height = pad_size[0] - image_size[0]
     padding_width = pad_size[1] - image_size[1]
     padding = (0, 0, padding_width, padding_height)
-    stacked_images = tvF.pad(image, padding, fill=fill_value, padding_mode=padding_mode)
+    stacked_images = tvF.pad(image, padding, fill=0, padding_mode="constant")
     processed_images_grouped[0] = stacked_images
 
 
@@ -310,7 +302,7 @@ def image_processor_preprocess(img):
     processed_images_grouped[0] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     if target_width < 320: # todo no if
-        processed_images = pad(processed_images, disable_grouping=None)
+        processed_images = pad(processed_images)
 
     return BatchFeature(data={"pixel_values": processed_images})
 
