@@ -61,7 +61,7 @@ def preprocess(image):
     target_shape_per_shape = {}
     resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
     target_shape_per_shape[0] = target_shape
-    stacked_images = tvF.resize(grouped_images.float(), (resize_height, resize_width), interpolation=2, antialias=True)
+    stacked_images = torch.nn.functional.interpolate(grouped_images.float(), size=(resize_height, resize_width), mode="bilinear", align_corners=False, antialias=True)
 
     resized_images_grouped[0] = stacked_images
     resized_images = [resized_images_grouped[0][0]]
@@ -70,7 +70,10 @@ def preprocess(image):
     processed_images_grouped = {}
     image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
     image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
-    stacked_images = tvF.normalize(grouped_images.to(torch.float32), image_mean, image_std, inplace=False)
+    stacked_images = (
+        grouped_images.to(torch.float32)
+        - torch.tensor(image_mean, device=grouped_images.device).view(1, 3, 1, 1)
+    ) / torch.tensor(image_std, device=grouped_images.device).view(1, 3, 1, 1)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     processed_images_grouped[0] = stacked_images
 
@@ -234,7 +237,11 @@ def image_processor_preprocess(img):
     image = resized_images[0].unsqueeze(0)
     processed_images_grouped = {}
 
-    stacked_images = tvF.normalize(image.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
+
+    mean = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
+    std = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
+    stacked_images = (image.to(torch.float32) - mean) / std
+    
     processed_images_grouped[0] = stacked_images
     processed_images = [processed_images_grouped[0][0]]
     processed_images = pad(processed_images)
