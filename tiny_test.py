@@ -227,7 +227,7 @@ def get_target_size(shape):
     target_height = default_height
 
     ratio = shape[1] / float(shape[0])
-    if target_width >= math.ceil(default_height * ratio): target_width = int(math.ceil(default_height * ratio))
+    target_width = min(target_width, math.ceil(default_height * ratio))
 
     return target_height, target_width
 
