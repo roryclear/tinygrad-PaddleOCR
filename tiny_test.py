@@ -263,30 +263,6 @@ def group_images_by_shape(
     ]
     return grouped_images, *paired_grouped_values, grouped_images_index
 
-def _preprocess2(images: list["torch.Tensor"]) -> BatchFeature:
-    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=None)
-    resized_images_grouped = {}
-
-    shape_list = [image.shape[-2:] for image in images]
-    target_height, target_width = get_target_size(shape_list)
-
-    for key, stacked_images in grouped_images.items():
-        stacked_images = tvF.resize(stacked_images,  (target_height, target_width), interpolation=2, antialias=False)
-        stacked_images = stacked_images[:, [2, 1, 0], :, :]
-        resized_images_grouped[key] = stacked_images
-    resized_images = reorder_images(resized_images_grouped, grouped_images_index)
-
-    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=None)
-    processed_images_grouped = {}
-    for key, stacked_images in grouped_images.items():
-        stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
-        processed_images_grouped[key] = stacked_images
-    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
-    if target_width < 320: # todo no if
-        processed_images = pad(processed_images, disable_grouping=None)
-
-    return BatchFeature(data={"pixel_values": processed_images})
-
 def reorder_images(
     processed_images: dict[tuple[int, int], "torch.Tensor"],
     grouped_images_index: dict[int | tuple[int, int], tuple[tuple[int, int], int]],
@@ -327,7 +303,29 @@ def pad(
 
 def image_processor_preprocess(img):
     images = [process_image(img)]
-    return _preprocess2(images) # todo un-batch and just use a loop?
+
+    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=None)
+    resized_images_grouped = {}
+
+    shape_list = [image.shape[-2:] for image in images]
+    target_height, target_width = get_target_size(shape_list)
+
+    for key, stacked_images in grouped_images.items():
+        stacked_images = tvF.resize(stacked_images,  (target_height, target_width), interpolation=2, antialias=False)
+        stacked_images = stacked_images[:, [2, 1, 0], :, :]
+        resized_images_grouped[key] = stacked_images
+    resized_images = reorder_images(resized_images_grouped, grouped_images_index)
+
+    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=None)
+    processed_images_grouped = {}
+    for key, stacked_images in grouped_images.items():
+        stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
+        processed_images_grouped[key] = stacked_images
+    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
+    if target_width < 320: # todo no if
+        processed_images = pad(processed_images, disable_grouping=None)
+
+    return BatchFeature(data={"pixel_values": processed_images})
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
     logits = predictions.last_hidden_state
