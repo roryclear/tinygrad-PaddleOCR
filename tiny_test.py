@@ -333,9 +333,9 @@ def pad(
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     return processed_images
 
-def image_processor_preprocess(images, *args, **kwargs):
+def image_processor_preprocess(img, *args, **kwargs):
     kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'crop_size': None, 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
-    images = [process_image(img) for img in images]
+    images = [process_image(img)]
     return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
@@ -356,9 +356,9 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
 
     return results
 
-def rec_process(self, images):
-    images = [Image.fromarray(img) for img in images]
-    model_inputs = image_processor_preprocess(images=images, return_tensors="pt",)
+def rec_process(self, img):
+    img = Image.fromarray(img)
+    model_inputs = image_processor_preprocess(img=img, return_tensors="pt",)
     outputs = self.forward(model_inputs)
     results = post_process_text_recognition(self.image_processor, outputs)
     return results
@@ -390,7 +390,7 @@ def ocr_inf(input):
     ]
 
     rec_results = []
-    for sub in sorted_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, [sub]))
+    for sub in sorted_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
 
     rec_texts = [None] * len(all_subs)
 
