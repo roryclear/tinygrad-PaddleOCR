@@ -82,21 +82,16 @@ def _get_mini_boxes(contour):
     bounding_box = cv2.minAreaRect(contour)
     points = sorted(cv2.boxPoints(bounding_box), key=lambda x: x[0])
 
-    index_1, index_2, index_3, index_4 = 0, 1, 2, 3
-    if points[1][1] > points[0][1]:
-        index_1 = 0
-        index_4 = 1
-    else:
-        index_1 = 1
-        index_4 = 0
-    if points[3][1] > points[2][1]:
-        index_2 = 2
-        index_3 = 3
-    else:
-        index_2 = 3
-        index_3 = 2
+    left = sorted(points[:2], key=lambda x: x[1])
+    right = sorted(points[2:], key=lambda x: x[1])
 
-    box = [points[index_1], points[index_2], points[index_3], points[index_4]]
+    box = [
+        left[0],   # top-left
+        right[0],  # top-right
+        right[1],  # bottom-right
+        left[1]    # bottom-left
+    ]
+
     return box, min(bounding_box[1])
 
 def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
