@@ -7,7 +7,6 @@ import inspect
 import cv2
 from PIL import Image
 import torch
-from transformers.modeling_outputs import BaseModelOutputWithNoAttention
 from functools import partial
 import math
 
@@ -188,7 +187,7 @@ def _boxes_from_bitmap(
     return np.array(boxes, dtype=np.int16), scores
 
 def post_process_object_detection(
-    predictions,
+    last_hidden_state,
     threshold: float = 0.3,
     target_sizes: list[tuple[int, int]] | TensorType | None = None,
     box_threshold: float = 0.6,
@@ -197,7 +196,7 @@ def post_process_object_detection(
     unclip_ratio: float = 1.5,
 ):
     results = []
-    prediction = predictions.last_hidden_state[0][0, :, :].cpu().detach().numpy()
+    prediction = last_hidden_state[0][0, :, :].cpu().detach().numpy()
     size = target_sizes[0].cpu().detach().numpy()
     src_height, src_width = size
     mask = prediction > threshold
@@ -213,20 +212,12 @@ def process(self, batch_data,):
     raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(image=image)
-    outputs = self.infer.model.forward(model_inputs["pixel_values"])
     backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
-    outputs = BaseModelOutputWithNoAttention(last_hidden_state=logits, hidden_states=outputs.hidden_states)
 
-    predictions = post_process_object_detection(
-        outputs,
-        threshold=0.3,
-        target_sizes=model_inputs["target_sizes"],
-        box_threshold=0.6,
-        unclip_ratio=(1.5),
-    )
+    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=model_inputs["target_sizes"], box_threshold=0.6, unclip_ratio=(1.5),)
     polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
 
     return polys[0]
