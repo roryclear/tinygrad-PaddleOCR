@@ -64,7 +64,7 @@ def preprocess(image):
     stacked_images = tvF.resize(grouped_images.float(), (resize_height, resize_width), interpolation=2, antialias=True)
 
     resized_images_grouped[0] = stacked_images
-    resized_images = reorder_images(resized_images_grouped, {0: (0, 0)})
+    resized_images = [resized_images_grouped[0][0]]
     target_sizes = [target_shape_per_shape[0]]
     grouped_images = resized_images[0].unsqueeze(0)
     processed_images_grouped = {}
@@ -74,7 +74,7 @@ def preprocess(image):
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     processed_images_grouped[0] = stacked_images
 
-    pixel_values = reorder_images(processed_images_grouped, {0: (0, 0)})
+    pixel_values = [processed_images_grouped[0][0]]
     return torch.stack(pixel_values), torch.stack(target_sizes)
 
 
@@ -247,25 +247,11 @@ def _iterate_items(items, is_nested: bool):
         for i, item in enumerate(items):
             yield i, item
 
-def group_images_by_shape(images: Union[list["torch.Tensor"], "torch.Tensor"]) -> tuple[dict, ...]:
-    return {key: img.unsqueeze(0) for key, img in _iterate_items(images, False)}
-
-def reorder_images(
-    processed_images: dict[tuple[int, int], "torch.Tensor"],
-    grouped_images_index: dict[int | tuple[int, int], tuple[tuple[int, int], int]],
-) -> Union[list["torch.Tensor"], "torch.Tensor"]:
-
-    return [
-        processed_images[grouped_images_index[i][0]][grouped_images_index[i][1]]
-        for i in range(len(grouped_images_index))
-    ]
-
 def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
 
     pad_size = (48, 320)
 
     image = images[0].unsqueeze(0)
-    grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
 
 
@@ -276,14 +262,12 @@ def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tens
     stacked_images = tvF.pad(image, padding, fill=0, padding_mode="constant")
     processed_images_grouped[0] = stacked_images
 
-
-    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
+    processed_images = [processed_images_grouped[0][0]]
     return processed_images
 
 def image_processor_preprocess(img):
     image = process_image(img).unsqueeze(0)
 
-    grouped_images_index = {0: (0, 0)}
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:]]
@@ -292,15 +276,14 @@ def image_processor_preprocess(img):
     stacked_images = tvF.resize(image,  (target_height, target_width), interpolation=2, antialias=False)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     resized_images_grouped[0] = stacked_images
-    resized_images = reorder_images(resized_images_grouped, grouped_images_index)
+    resized_images = [resized_images_grouped[0][0]]
 
     image = resized_images[0].unsqueeze(0)
-    grouped_images_index = {0: (0, 0)}
     processed_images_grouped = {}
 
     stacked_images = tvF.normalize(image.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
     processed_images_grouped[0] = stacked_images
-    processed_images = reorder_images(processed_images_grouped, grouped_images_index)
+    processed_images = [processed_images_grouped[0][0]]
     if target_width < 320: # todo no if
         processed_images = pad(processed_images)
 
