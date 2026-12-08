@@ -238,10 +238,9 @@ def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tens
     image = images[0].unsqueeze(0)
     processed_images_grouped = {}
 
-
     image_size = image.shape[-2:]
-    padding_height = pad_size[0] - image_size[0]
-    padding_width = pad_size[1] - image_size[1]
+    padding_height = max(0, pad_size[0] - image_size[0])
+    padding_width = max(0, pad_size[1] - image_size[1])
     padding = (0, 0, padding_width, padding_height)
     stacked_images = tvF.pad(image, padding, fill=0, padding_mode="constant")
     processed_images_grouped[0] = stacked_images
@@ -267,8 +266,7 @@ def image_processor_preprocess(img):
     stacked_images = tvF.normalize(image.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
     processed_images_grouped[0] = stacked_images
     processed_images = [processed_images_grouped[0][0]]
-    if target_width < 320: # todo no if
-        processed_images = pad(processed_images)
+    processed_images = pad(processed_images)
 
     return BatchFeature(data={"pixel_values": processed_images})
 
