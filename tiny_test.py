@@ -263,12 +263,8 @@ def group_images_by_shape(
     ]
     return grouped_images, *paired_grouped_values, grouped_images_index
 
-def _preprocess2(
-    images: list["torch.Tensor"],
-    disable_grouping: bool | None,
-    **kwargs,
-) -> BatchFeature:
-    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=disable_grouping)
+def _preprocess2(images: list["torch.Tensor"]) -> BatchFeature:
+    grouped_images, grouped_images_index = group_images_by_shape(images, disable_grouping=None)
     resized_images_grouped = {}
 
     shape_list = [image.shape[-2:] for image in images]
@@ -280,14 +276,14 @@ def _preprocess2(
         resized_images_grouped[key] = stacked_images
     resized_images = reorder_images(resized_images_grouped, grouped_images_index)
 
-    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=disable_grouping)
+    grouped_images, grouped_images_index = group_images_by_shape(resized_images, disable_grouping=None)
     processed_images_grouped = {}
     for key, stacked_images in grouped_images.items():
         stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     if target_width < 320: # todo no if
-        processed_images = pad(processed_images, disable_grouping=disable_grouping)
+        processed_images = pad(processed_images, disable_grouping=None)
 
     return BatchFeature(data={"pixel_values": processed_images})
 
@@ -330,9 +326,8 @@ def pad(
     return processed_images
 
 def image_processor_preprocess(img, *args, **kwargs):
-    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'crop_size': None, 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
     images = [process_image(img)]
-    return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
+    return _preprocess2(images, *args) # todo un-batch and just use a loop?
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
     logits = predictions.last_hidden_state
