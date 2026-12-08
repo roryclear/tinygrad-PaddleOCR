@@ -238,15 +238,6 @@ def get_target_size(shape_list: list[torch.Size]):
 
     return target_height, target_width
 
-def _iterate_items(items, is_nested: bool):
-    if is_nested:
-        for i, row in enumerate(items):
-            for j, item in enumerate(row):
-                yield (i, j), item
-    else:
-        for i, item in enumerate(items):
-            yield i, item
-
 def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
 
     pad_size = (48, 320)
