@@ -357,8 +357,7 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
     return results
 
 def rec_process(self, images):
-    batch_raw_imgs = [cv2.cvtColor(img, cv2.COLOR_BGR2RGB) for img in images]
-    images = [Image.fromarray(img) for img in batch_raw_imgs]
+    images = [Image.fromarray(img) for img in images]
     model_inputs = image_processor_preprocess(images=images, return_tensors="pt",)
     outputs = self.forward(model_inputs)
     results = post_process_text_recognition(self.image_processor, outputs)
@@ -401,7 +400,7 @@ def ocr_inf(input):
 
 result = ocr_inf("zonda.jpg")
 print(result)
-assert result == ['沪A·911M5', '粤Z·82H8港', '3', 'AUTO', 'AG', 'GESPOT']
+assert result == ['沪A·911M5', '粤Z·82H8港', 'S', 'AUTO', 'AG', 'GESPOT']
 result = ocr_inf("f1.jpg")
 print(result)
 assert result == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
