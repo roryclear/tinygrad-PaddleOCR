@@ -208,8 +208,8 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-def process(self, batch_data,):  
-    raw_img = cv2.cvtColor(batch_data[0], cv2.COLOR_BGR2RGB)
+def process(self, image):  
+    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
     model_inputs = preprocess(image=image)
     backbone_outputs = self.infer.model.backbone(model_inputs["pixel_values"])
@@ -365,7 +365,7 @@ def rec_process(self, img):
 
 def ocr_inf(input):
     image = read(input)
-    det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, [image])
+    det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, image)
     all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
     rec_results = []
     for sub in all_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
