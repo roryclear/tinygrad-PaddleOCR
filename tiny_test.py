@@ -390,7 +390,8 @@ def ocr_inf(input):
         for x in sorted_subs_info
     ]
 
-    rec_results = rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sorted_subs)
+    rec_results = []
+    for sub in sorted_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, [sub]))
 
     rec_texts = [None] * len(all_subs)
 
@@ -400,9 +401,10 @@ def ocr_inf(input):
 
 result = ocr_inf("zonda.jpg")
 print(result)
-assert result == ['沪A·911M5', '粤Z·82H8港', 'D', 'AUTO', 'AG', 'GESPOT']
+assert result == ['沪A·911M5', '粤Z·82H8港', '3', 'AUTO', 'AG', 'GESPOT']
 result = ocr_inf("f1.jpg")
-assert result == ['BMWJapan', 'aSuum', 'KENVOOD', 'KENWOOD', 'FILRK']
+print(result)
+assert result == ['BMWJapan', 'Sun', 'KENWOOD', 'KENWOOD', 'FILRK']
 result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
