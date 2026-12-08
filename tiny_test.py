@@ -325,9 +325,9 @@ def pad(
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
     return processed_images
 
-def image_processor_preprocess(img, *args, **kwargs):
+def image_processor_preprocess(img):
     images = [process_image(img)]
-    return _preprocess2(images, *args) # todo un-batch and just use a loop?
+    return _preprocess2(images) # todo un-batch and just use a loop?
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
     logits = predictions.last_hidden_state
@@ -349,7 +349,7 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
 
 def rec_process(self, img):
     img = Image.fromarray(img)
-    model_inputs = image_processor_preprocess(img=img, return_tensors="pt",)
+    model_inputs = image_processor_preprocess(img=img)
     outputs = self.forward(model_inputs)
     results = post_process_text_recognition(self.image_processor, outputs)
     return results
