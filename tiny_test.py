@@ -274,19 +274,17 @@ def image_processor_preprocess(img):
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
     logits = predictions.last_hidden_state
-    batch_size = logits.shape[0]
 
     _, preds_idx = logits.max(dim=-1)
-    results = []
-    for idx in range(batch_size):
-        selection = torch.ones(len(preds_idx[idx]), dtype=torch.bool, device=preds_idx.device)
-        selection[1:] = preds_idx[idx][1:] != preds_idx[idx][:-1]
-        selection &= preds_idx[idx] != 0
 
-        character_list = []
-        for text_id in preds_idx[idx][selection]: character_list.append(self.character_list[text_id])
+    selection = torch.ones(len(preds_idx[0]), dtype=torch.bool, device=preds_idx.device)
+    selection[1:] = preds_idx[0][1:] != preds_idx[0][:-1]
+    selection &= preds_idx[0] != 0
 
-        results.append("".join(character_list))
+    character_list = []
+    for text_id in preds_idx[0][selection]: character_list.append(self.character_list[text_id])
+
+    results = ("".join(character_list))
 
     return results
 
@@ -302,7 +300,7 @@ def ocr_inf(input):
     det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, image)
     all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
     rec_results = []
-    for sub in all_subs: rec_results.extend(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
+    for sub in all_subs: rec_results.append(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
     return rec_results
 
 result = ocr_inf("zonda.jpg")
