@@ -53,9 +53,10 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
         [height, width], dtype=torch.float32, device=image.device
     )
 
-def _preprocess(images):
+def preprocess(image):
+    image = process_image(image)
     target_sizes = []
-    grouped_images = images.unsqueeze(0)
+    grouped_images = image.unsqueeze(0)
     resized_images_grouped = {}
     target_shape_per_shape = {}
     resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
@@ -77,9 +78,6 @@ def _preprocess(images):
 
     return BatchFeature(data={"pixel_values": pixel_values, "target_sizes": target_sizes})
 
-def preprocess(image):
-    image = process_image(image)
-    return _preprocess(image)
 
 def _get_mini_boxes(contour):
     bounding_box = cv2.minAreaRect(contour)
