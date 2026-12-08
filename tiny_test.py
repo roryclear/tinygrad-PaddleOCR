@@ -1,6 +1,5 @@
 from paddleocr import PaddleOCR
 from typing import Union, Optional
-from torchvision.transforms.v2 import functional as tvF
 from collections import UserDict
 import numpy as np
 import inspect
@@ -205,22 +204,38 @@ def get_target_size(shape):
 
     return target_height, target_width
 
-def pad(images: list["torch.Tensor"]) -> Union[tuple["torch.Tensor", "torch.Tensor"], "torch.Tensor"]:
-
-    pad_size = (48, 320)
+def pad(images):
+    pad_height, pad_width = 48, 320
 
     image = images[0].unsqueeze(0)
-    processed_images_grouped = {}
 
-    image_size = image.shape[-2:]
-    padding_height = max(0, pad_size[0] - image_size[0])
-    padding_width = max(0, pad_size[1] - image_size[1])
-    padding = (0, 0, padding_width, padding_height)
-    stacked_images = tvF.pad(image, padding, fill=0, padding_mode="constant")
-    processed_images_grouped[0] = stacked_images
+    h, w = image.shape[-2:]
 
-    processed_images = [processed_images_grouped[0][0]]
-    return processed_images
+    # Resize if image exceeds target dimensions
+    if h > pad_height or w > pad_width:
+        scale = min(pad_height / h, pad_width / w)
+        new_h = max(1, int(h * scale))
+        new_w = max(1, int(w * scale))
+
+        image = torch.nn.functional.interpolate(
+            image.float(),
+            size=(new_h, new_w),
+            mode="bilinear",
+            align_corners=False,
+            antialias=True
+        )
+
+        h, w = image.shape[-2:]
+
+    # Pad bottom and right
+    image = torch.nn.functional.pad(
+        image,
+        (0, pad_width - w, 0, pad_height - h),
+        mode="constant",
+        value=0
+    )
+
+    return [image[0]]
 
 def image_processor_preprocess(img):
     image = process_image(img).unsqueeze(0)
@@ -281,7 +296,7 @@ def ocr_inf(input):
 
 result = ocr_inf("zonda.jpg")
 print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', 'S', '粤Z·82H8港', '沪A·911M5']
+assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
 result = ocr_inf("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
