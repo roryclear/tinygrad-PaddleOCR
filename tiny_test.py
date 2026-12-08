@@ -368,13 +368,13 @@ def rec_model_apply(self, inputs):
     pred = rec_process(self, inputs)
     return [{"rec_text": p} for p in pred]
 
-def predict(self, input):
+def ocr_inf(input):
     image = read(input)
 
-    det_results = process(self.text_det_model, [image])
-    dt_polys = self._sort_boxes(det_results)
+    det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, [image])
+    dt_polys = ocr.paddlex_pipeline._pipeline._sort_boxes(det_results)
 
-    all_subs = list(self._crop_by_polys(image, dt_polys))
+    all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, dt_polys))
 
     sub_img_info = [
         {
@@ -394,15 +394,13 @@ def predict(self, input):
         for x in sorted_subs_info
     ]
 
-    rec_results = rec_model_apply(self.text_rec_model, sorted_subs)
+    rec_results = rec_model_apply(ocr.paddlex_pipeline._pipeline.text_rec_model, sorted_subs)
 
     rec_texts = [None] * len(all_subs)
 
     for info, result in zip(sorted_subs_info, rec_results): rec_texts[info["sub_img_id"]] = result["rec_text"]
 
     return rec_texts
-
-def ocr_inf(img: Union[str, np.ndarray]): return predict(ocr.paddlex_pipeline._pipeline, input=img)
 
 result = ocr_inf("zonda.jpg")
 print(result)
