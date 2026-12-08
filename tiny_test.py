@@ -265,7 +265,6 @@ def group_images_by_shape(
 
 def _preprocess2(
     images: list["torch.Tensor"],
-    do_pad: bool | None,
     disable_grouping: bool | None,
     **kwargs,
 ) -> BatchFeature:
@@ -287,7 +286,7 @@ def _preprocess2(
         stacked_images = tvF.normalize(stacked_images.to(torch.float32), torch.tensor([127.5000, 127.5000, 127.5000]), torch.tensor([127.5000, 127.5000, 127.5000]), inplace=False)
         processed_images_grouped[key] = stacked_images
     processed_images = reorder_images(processed_images_grouped, grouped_images_index)
-    if do_pad and target_width < 320: # todo no if
+    if target_width < 320: # todo no if
         processed_images = pad(processed_images, disable_grouping=disable_grouping)
 
     return BatchFeature(data={"pixel_values": processed_images})
@@ -331,7 +330,7 @@ def pad(
     return processed_images
 
 def image_processor_preprocess(img, *args, **kwargs):
-    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_pad': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'crop_size': None, 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
+    kwargs = {'return_tensors': 'pt', 'do_resize': True, 'resample': 2, 'do_rescale': True, 'rescale_factor': 0.00392156862745098, 'do_normalize': True, 'do_center_crop': None, 'device': None, 'disable_grouping': None, 'crop_size': None, 'image_mean': (0.5, 0.5, 0.5), 'image_std': (0.5, 0.5, 0.5)}
     images = [process_image(img)]
     return _preprocess2(images, *args, **kwargs) # todo un-batch and just use a loop?
 
