@@ -369,19 +369,6 @@ def rec_model_apply(self, inputs):
     return [{"rec_text": p} for p in pred]
 
 def predict(self, input):
-    model_settings = {
-        'use_doc_preprocessor': False,
-        'use_textline_orientation': False,
-    }
-    text_det_params = {
-        'limit_side_len': 64,
-        'limit_type': 'min',
-        'thresh': 0.3,
-        'max_side_limit': 4000,
-        'box_thresh': 0.6,
-        'unclip_ratio': 1.5,
-    }
-
     image = read(input)
 
     det_results = process(self.text_det_model, [image])
@@ -411,27 +398,11 @@ def predict(self, input):
 
     rec_texts = [None] * len(all_subs)
 
-    for info, result in zip(sorted_subs_info, rec_results):
-        rec_texts[info["sub_img_id"]] = result["rec_text"]
+    for info, result in zip(sorted_subs_info, rec_results): rec_texts[info["sub_img_id"]] = result["rec_text"]
 
-    return {
-        "input_path": None,
-        "page_index": 0,
-        "doc_preprocessor_res": image,
-        "dt_polys": dt_polys,
-        "model_settings": model_settings,
-        "text_det_params": text_det_params,
-        "text_type": self.text_type,
-        "text_rec_score_thresh": 0,
-        "return_word_box": False,
-        "rec_texts": rec_texts,
-        "rec_scores": [],
-        "rec_polys": dt_polys,
-        "rec_boxes": dt_polys if self.text_type == "general" else np.array([]),
-        "textline_orientation_angles": [-1] * len(all_subs),
-    }
+    return rec_texts
 
-def ocr_inf(img: Union[str, np.ndarray]): return predict(ocr.paddlex_pipeline._pipeline, input=img)["rec_texts"]
+def ocr_inf(img: Union[str, np.ndarray]): return predict(ocr.paddlex_pipeline._pipeline, input=img)
 
 result = ocr_inf("zonda.jpg")
 print(result)
