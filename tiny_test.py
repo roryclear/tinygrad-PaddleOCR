@@ -289,13 +289,12 @@ def pad(
     return processed_images
 
 def image_processor_preprocess(img):
-    images = [process_image(img)]
+    image = process_image(img).unsqueeze(0)
 
-    image = images[0].unsqueeze(0)
     grouped_images_index = {0: (0, 0)}
     resized_images_grouped = {}
 
-    shape_list = [image.shape[-2:] for image in images]
+    shape_list = [image.shape[-2:]]
     target_height, target_width = get_target_size(shape_list)
 
     stacked_images = tvF.resize(image,  (target_height, target_width), interpolation=2, antialias=False)
