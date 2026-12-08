@@ -219,22 +219,15 @@ def process(self, image):
 
     return polys[0]
 
-def get_target_size(shape_list: list[torch.Size]):
-    max_width = -1
-    max_height = -1
-    for height, width in shape_list:
-        if width > max_width:
-            max_width = width
-            max_height = height
+def get_target_size(shape):
     default_height, default_width = 48, 320
-    ratio = max(max_width / max_height, default_width / default_height)
+    ratio = max(shape[1] / shape[0], default_width / default_height)
 
     target_width = int(default_height * ratio)
     target_height = default_height
 
-    ratio = max_width / float(max_height)
-    if target_width >= math.ceil(default_height * ratio):
-        target_width = int(math.ceil(default_height * ratio))
+    ratio = shape[1] / float(shape[0])
+    if target_width >= math.ceil(default_height * ratio): target_width = int(math.ceil(default_height * ratio))
 
     return target_height, target_width
 
@@ -261,8 +254,7 @@ def image_processor_preprocess(img):
 
     resized_images_grouped = {}
 
-    shape_list = [image.shape[-2:]]
-    target_height, target_width = get_target_size(shape_list)
+    target_height, target_width = get_target_size(image.shape[-2:])
 
     stacked_images = tvF.resize(image,  (target_height, target_width), interpolation=2, antialias=False)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
