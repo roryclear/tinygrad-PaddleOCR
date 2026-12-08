@@ -226,7 +226,7 @@ def image_processor_preprocess(img):
 
     target_height, target_width = get_target_size(image.shape[-2:])
 
-    stacked_images = tvF.resize(image,  (target_height, target_width), interpolation=2, antialias=False)
+    stacked_images = torch.nn.functional.interpolate(image.float(), size=(target_height, target_width), mode="bilinear", align_corners=False)
     stacked_images = stacked_images[:, [2, 1, 0], :, :]
     resized_images_grouped[0] = stacked_images
     resized_images = [resized_images_grouped[0][0]]
