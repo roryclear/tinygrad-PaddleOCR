@@ -178,22 +178,6 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-def forward(self, pixel_values: torch.Tensor):
-    hidden_state = self.encoder.convolution(pixel_values)
-
-    hidden_states = (hidden_state,)
-
-    for block in self.encoder.blocks:
-        hidden_state = block(hidden_state)
-        hidden_states += (hidden_state,)
-
-    feature_maps = ()
-    for idx, stage in enumerate(self.stage_names):
-        if stage in self.out_features:
-            feature_maps += (hidden_states[idx],)
-
-    return feature_maps
-
 def get_target_size(shape):
     default_height, default_width = 48, 320
     ratio = max(shape[1] / shape[0], default_width / default_height)
@@ -294,7 +278,19 @@ def ocr_inf(input):
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
-    hidden_state = forward(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone, pixel_values)
+
+    hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
+    hidden_states = (hidden_state,)
+
+    for block in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
+        hidden_state = block(hidden_state)
+        hidden_states += (hidden_state,)
+
+    hidden_state = ()
+    for idx, stage in enumerate(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names):
+        if stage in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.out_features:
+            hidden_state += (hidden_states[idx],)
+
     hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
     logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
