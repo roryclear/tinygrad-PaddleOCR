@@ -178,20 +178,14 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-def encoder_forward(self, pixel_values: torch.Tensor):
-    hidden_state = self.convolution(pixel_values)
+def forward(self, pixel_values: torch.Tensor):
+    hidden_state = self.encoder.convolution(pixel_values)
 
     hidden_states = (hidden_state,)
 
-    for block in self.blocks:
+    for block in self.encoder.blocks:
         hidden_state = block(hidden_state)
         hidden_states += (hidden_state,)
-
-    return hidden_states
-
-
-def forward(self, pixel_values: torch.Tensor):
-    hidden_states = encoder_forward(self.encoder, pixel_values)
 
     feature_maps = ()
     for idx, stage in enumerate(self.stage_names):
@@ -199,20 +193,6 @@ def forward(self, pixel_values: torch.Tensor):
             feature_maps += (hidden_states[idx],)
 
     return feature_maps
-
-
-def process(self, image):  
-    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    image = Image.fromarray(raw_img)
-    pixel_values, target_sizes = preprocess(image=image)
-    hidden_state = forward(self.infer.model.backbone, pixel_values)
-    hidden_state = self.infer.model.neck(hidden_state)
-    logits = self.infer.head(hidden_state)
-
-    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
-    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
-
-    return polys[0]
 
 def get_target_size(shape):
     default_height, default_width = 48, 320
@@ -310,7 +290,19 @@ def rec_process(self, img):
 
 def ocr_inf(input):
     image = read(input)
-    det_results = process(ocr.paddlex_pipeline._pipeline.text_det_model, image)
+
+    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    raw_img = Image.fromarray(raw_img)
+    pixel_values, target_sizes = preprocess(image=raw_img)
+    hidden_state = forward(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone, pixel_values)
+    hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
+    logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+
+    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
+    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+
+    det_results = polys[0]
+
     all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
     rec_results = []
     for sub in all_subs: rec_results.append(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
