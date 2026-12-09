@@ -33,11 +33,6 @@ def read(img):
     img_array = np.frombuffer(f.read(), np.uint8)
   return cv2.imdecode(img_array, flags=1)
 
-def process_image(image):
-    image = np.array(image)
-    image = torch.from_numpy(image)
-    image = image.permute(2, 0, 1)
-    return image
 
 def get_image_size(image: "torch.Tensor", limit_side_len: int,):
     _, height, width = image.shape
@@ -53,7 +48,10 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
     )
 
 def preprocess(image):
-    image = process_image(image)
+    image = np.array(image)
+    image = torch.from_numpy(image)
+    image = image.permute(2, 0, 1)
+
     target_sizes = []
     grouped_images = image.unsqueeze(0)
     resized_images_grouped = {}
@@ -224,7 +222,9 @@ def pad(images):
     return [image[0]]
 
 def image_processor_preprocess(img):
-    image = process_image(img).unsqueeze(0)
+    image = np.array(img)
+    image = torch.from_numpy(image)
+    image = image.permute(2, 0, 1).unsqueeze(0)
 
     resized_images_grouped = {}
 
@@ -267,7 +267,6 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
 
 def ocr_inf(input):
     image = read(input)
-
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
