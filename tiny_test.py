@@ -8,6 +8,7 @@ from PIL import Image
 import torch
 from functools import partial
 import math
+import copy
 
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 import torch.nn.functional as F
@@ -334,7 +335,13 @@ def ocr_inf(input):
 
     det_results = polys[0]
 
-    all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
+    dt_boxes = np.array(det_results)
+    all_subs = []
+    for bno in range(len(dt_boxes)):
+        tmp_box = copy.deepcopy(dt_boxes[bno])
+        img_crop = ocr.paddlex_pipeline._pipeline._crop_by_polys.get_minarea_rect_crop(image, tmp_box)
+        all_subs.append(img_crop)
+
     rec_results = []
     for sub in all_subs:
         img = Image.fromarray(sub)
