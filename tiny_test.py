@@ -182,7 +182,8 @@ def process(self, image):
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=image)
-    backbone_outputs = self.infer.model.backbone(pixel_values)
+    #print(inspect.getsource(self.infer.model.backbone.forward))
+    backbone_outputs = self.infer.model.backbone.forward(pixel_values)
     hidden_state = backbone_outputs.feature_maps
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
