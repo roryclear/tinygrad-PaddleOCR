@@ -178,15 +178,20 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-from transformers.backbone_utils import filter_output_hidden_states
 from transformers.modeling_outputs import BackboneOutput
 
-@filter_output_hidden_states # todo why needed?
 def forward(
     self,
     pixel_values: torch.Tensor,
     **kwargs: Unpack[TransformersKwargs],
 ) -> BackboneOutput:
+    output_hidden_states = kwargs.get(
+        "output_hidden_states",
+        getattr(self.config, "output_hidden_states", False),
+    )
+
+    kwargs["output_hidden_states"] = True
+
     hidden_states = self.encoder(pixel_values, **kwargs).hidden_states
 
     feature_maps = ()
@@ -196,7 +201,7 @@ def forward(
 
     return BackboneOutput(
         feature_maps=feature_maps,
-        hidden_states=hidden_states,
+        hidden_states=hidden_states if output_hidden_states else None,
     )
 
 
