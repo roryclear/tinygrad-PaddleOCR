@@ -178,8 +178,6 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-from transformers.modeling_outputs import BaseModelOutputWithNoAttention
-
 def encoder_forward(self, pixel_values: torch.Tensor):
     hidden_state = self.convolution(pixel_values)
 
@@ -189,13 +187,11 @@ def encoder_forward(self, pixel_values: torch.Tensor):
         hidden_state = block(hidden_state)
         hidden_states += (hidden_state,)
 
-    return BaseModelOutputWithNoAttention(last_hidden_state=hidden_state, hidden_states=hidden_states)
+    return hidden_states
 
 
 def forward(self, pixel_values: torch.Tensor):
-    outputs = encoder_forward(self.encoder, pixel_values)
-
-    hidden_states = outputs.hidden_states
+    hidden_states = encoder_forward(self.encoder, pixel_values)
 
     feature_maps = ()
     for idx, stage in enumerate(self.stage_names):
