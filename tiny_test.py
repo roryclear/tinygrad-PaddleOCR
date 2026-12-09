@@ -265,13 +265,6 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
 
     return results
 
-def rec_process(self, img):
-    img = Image.fromarray(img)
-    model_inputs = image_processor_preprocess(img=img)
-    outputs = self.forward(model_inputs)
-    results = post_process_text_recognition(self.image_processor, outputs)
-    return results
-
 def ocr_inf(input):
     image = read(input)
 
@@ -301,7 +294,12 @@ def ocr_inf(input):
 
     all_subs = list(ocr.paddlex_pipeline._pipeline._crop_by_polys(image, det_results))
     rec_results = []
-    for sub in all_subs: rec_results.append(rec_process(ocr.paddlex_pipeline._pipeline.text_rec_model, sub))
+    for sub in all_subs:
+        img = Image.fromarray(sub)
+        model_inputs = image_processor_preprocess(img=img)
+        outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.forward(model_inputs)
+        res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
+        rec_results.append(res)
     return rec_results
 
 result = ocr_inf("zonda.jpg")
