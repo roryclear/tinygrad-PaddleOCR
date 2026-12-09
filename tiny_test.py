@@ -178,31 +178,16 @@ def _normalize_dt_polys(boxes) -> np.ndarray:
     polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
     return polys
 
-from transformers.modeling_outputs import BackboneOutput
 
-def forward(
-    self,
-    pixel_values: torch.Tensor,
-    **kwargs: Unpack[TransformersKwargs],
-) -> BackboneOutput:
-    output_hidden_states = kwargs.get(
-        "output_hidden_states",
-        getattr(self.config, "output_hidden_states", False),
-    )
-
-    kwargs["output_hidden_states"] = True
-
-    hidden_states = self.encoder(pixel_values, **kwargs).hidden_states
+def forward(self, pixel_values: torch.Tensor):
+    hidden_states = self.encoder(pixel_values, output_hidden_states=True).hidden_states
 
     feature_maps = ()
     for idx, stage in enumerate(self.stage_names):
         if stage in self.out_features:
             feature_maps += (hidden_states[idx],)
 
-    return BackboneOutput(
-        feature_maps=feature_maps,
-        hidden_states=hidden_states if output_hidden_states else None,
-    )
+    return feature_maps
 
 
 
@@ -210,8 +195,7 @@ def process(self, image):
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     image = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=image)
-    backbone_outputs = forward(self.infer.model.backbone, pixel_values)
-    hidden_state = backbone_outputs.feature_maps
+    hidden_state = forward(self.infer.model.backbone, pixel_values)
     hidden_state = self.infer.model.neck(hidden_state)
     logits = self.infer.head(hidden_state)
 
