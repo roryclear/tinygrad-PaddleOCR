@@ -9,6 +9,38 @@ import torch
 from functools import partial
 import math
 
+# f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
+import torch.nn.functional as F
+
+class Blank: pass
+
+class tiny_PPLCNetV4LargeStem():
+    def __init__(self, p):
+      self.num_channels = p.num_channels
+      self.stem1 = p.stem1
+      self.stem2a = p.stem2a
+      self.stem2b = p.stem2b
+      self.pool = p.pool
+      self.stem3 = p.stem3
+      self.stem4 = p.stem4
+
+    def forward(self, pixel_values):
+        num_channels = pixel_values.shape[1]
+        if num_channels != self.num_channels:
+            raise ValueError(
+                "Make sure that the channel dimension of the pixel values match with the one set in the configuration."
+            )
+        embedding = self.stem1(pixel_values)
+        embedding = F.pad(embedding, (0, 1, 0, 1))
+        emb_stem_2a = self.stem2a(embedding)
+        emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
+        emb_stem_2a = self.stem2b(emb_stem_2a)
+        pooled_emb = self.pool(embedding)
+        embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
+        embedding = self.stem3(embedding)
+        embedding = self.stem4(embedding)
+        return embedding
+
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
     text_recognition_model_name="PP-OCRv6_small_rec",
@@ -17,6 +49,17 @@ ocr = PaddleOCR(
     use_doc_unwarping=False,
     use_textline_orientation=False,
 )
+
+ocr2 = Blank()
+ocr2.paddlex_pipeline = Blank()
+ocr2.paddlex_pipeline._pipeline = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+#ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward
 
 class BatchFeature(UserDict):
     def __init__(
@@ -271,7 +314,7 @@ def ocr_inf(input):
     raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
 
-    hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
+    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward(pixel_values)
     hidden_states = (hidden_state,)
 
     for block in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
