@@ -34,7 +34,16 @@ class tiny_PPLCNetV4LargeStem():
     self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1)
     self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a)
     self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b)
-    self.pool = p.pool
+
+    self.pool = torch.nn.MaxPool2d(
+        kernel_size=p.pool.kernel_size,
+        stride=p.pool.stride,
+        padding=p.pool.padding,
+        dilation=p.pool.dilation,
+        return_indices=p.pool.return_indices,
+        ceil_mode=p.pool.ceil_mode,
+    )
+    
     self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3)
     self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4)
 
@@ -68,6 +77,20 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+
+'''
+from huggingface_hub import hf_hub_download
+from safetensors.torch import load_file
+
+det_path = hf_hub_download(
+    repo_id="PaddlePaddle/PP-OCRv6_tiny_det_safetensors",
+    filename="model.safetensors",
+)
+
+det_state_dict = load_file(det_path)
+print(len(det_state_dict))
+print(list(det_state_dict.keys())[:30])
+'''
 
 #ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward
 
