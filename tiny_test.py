@@ -19,7 +19,35 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
   def __init__(self, p):
     self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=p.avg_pool.output_size)
     self.convolutions = []
-    for i in range(len(p.convolutions)): self.convolutions.append(p.convolutions[i])
+    self.convolutions.append(torch.nn.Conv2d(
+      in_channels=p.convolutions[0].in_channels,
+      out_channels=p.convolutions[0].out_channels,
+      kernel_size=p.convolutions[0].kernel_size,
+      stride=p.convolutions[0].stride,
+      padding=p.convolutions[0].padding,
+      dilation=p.convolutions[0].dilation,
+      groups=p.convolutions[0].groups,
+      bias=True,
+      padding_mode=p.convolutions[0].padding_mode,
+    ))
+    self.convolutions[0].weight.data.copy_(p.convolutions[0].weight.data)
+    self.convolutions[0].bias.data.copy_(p.convolutions[0].bias.data)
+
+    self.convolutions.append(torch.nn.modules.activation.ReLU())
+    self.convolutions.append(torch.nn.Conv2d(
+      in_channels=p.convolutions[2].in_channels,
+      out_channels=p.convolutions[2].out_channels,
+      kernel_size=p.convolutions[2].kernel_size,
+      stride=p.convolutions[2].stride,
+      padding=p.convolutions[2].padding,
+      dilation=p.convolutions[2].dilation,
+      groups=p.convolutions[2].groups,
+      bias=True,
+      padding_mode=p.convolutions[2].padding_mode,
+    ))
+    self.convolutions[2].weight.data.copy_(p.convolutions[2].weight.data)
+    self.convolutions[2].bias.data.copy_(p.convolutions[2].bias.data)
+    self.convolutions.append(torch.nn.modules.activation.Hardsigmoid())
 
   def __call__(self, hidden_state):
     residual = hidden_state
