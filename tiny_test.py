@@ -17,8 +17,9 @@ class Blank: pass
 
 class tiny_PPLCNetV4SqueezeExcitationModule():
   def __init__(self, p):
-    self.avg_pool = p.avg_pool
-    self.convolutions = p.convolutions
+    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=p.avg_pool.output_size)
+    self.convolutions = []
+    for i in range(len(p.convolutions)): self.convolutions.append(p.convolutions[i])
 
   def __call__(self, hidden_state):
     residual = hidden_state
