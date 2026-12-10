@@ -15,10 +15,20 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
+  def __init__(self, p):
+    self.in_conv = p.in_conv
+    self.squeeze_excitation_block = p.squeeze_excitation_block
+
+  def __call__(self, hidden_states):
+    hidden_states = self.in_conv(hidden_states)
+    hidden_states = hidden_states + self.squeeze_excitation_block(hidden_states)
+    return hidden_states
+
 class tiny_PPOCRV6SmallDetNeck():
   def __init__(self, p):
     self.insert_conv = []
-    for i in range(len(p.insert_conv)): self.insert_conv.append(p.insert_conv[i])
+    for i in range(len(p.insert_conv)): self.insert_conv.append(tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(p.insert_conv[i]))
 
     self.input_conv = []
     for i in range(len(p.input_conv)): self.input_conv.append(p.input_conv[i])
@@ -233,7 +243,6 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Bl
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
 for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
-
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
 '''
