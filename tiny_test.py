@@ -196,7 +196,6 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-#exit()
 for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
 
@@ -475,9 +474,8 @@ def ocr_inf(input):
     hidden_states += (hidden_state,)
 
   hidden_state = ()
-  for idx, stage in enumerate(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names):
-    if stage in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.out_features:
-      hidden_state += (hidden_states[idx],)
+  # stage_names from ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
+  for i in range(1, 5): hidden_state += (hidden_states[i],)
 
   hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
   logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
