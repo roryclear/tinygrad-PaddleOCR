@@ -107,6 +107,9 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
+#print(type(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]))
+for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(Blank())
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
 
 '''
