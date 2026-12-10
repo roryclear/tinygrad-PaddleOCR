@@ -310,44 +310,6 @@ class tiny_PPLCNetV4LargeStem():
     embedding = self.stem4(embedding)
     return embedding
 
-ocr = PaddleOCR(
-    text_detection_model_name="PP-OCRv6_tiny_det",
-    text_recognition_model_name="PP-OCRv6_small_rec",
-    engine="transformers",
-    use_doc_orientation_classify=False,
-    use_doc_unwarping=False,
-    use_textline_orientation=False,
-)
-
-ocr2 = Blank()
-ocr2.paddlex_pipeline = Blank()
-ocr2.paddlex_pipeline._pipeline = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
-
-'''
-from huggingface_hub import hf_hub_download
-from safetensors.torch import load_file
-
-det_path = hf_hub_download(
-    repo_id="PaddlePaddle/PP-OCRv6_tiny_det_safetensors",
-    filename="model.safetensors",
-)
-
-det_state_dict = load_file(det_path)
-print(len(det_state_dict))
-print(list(det_state_dict.keys())[:30])
-'''
-
-#ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward
-
 class BatchFeature(UserDict):
     def __init__(
         self,
@@ -633,6 +595,28 @@ def ocr_inf(input):
     res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
     rec_results.append(res)
   return rec_results
+
+ocr = PaddleOCR(
+    text_detection_model_name="PP-OCRv6_tiny_det",
+    text_recognition_model_name="PP-OCRv6_small_rec",
+    engine="transformers",
+    use_doc_orientation_classify=False,
+    use_doc_unwarping=False,
+    use_textline_orientation=False,
+)
+
+ocr2 = Blank()
+ocr2.paddlex_pipeline = Blank()
+ocr2.paddlex_pipeline._pipeline = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
+for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
 result = ocr_inf("zonda.jpg")
 print(result)
