@@ -17,7 +17,8 @@ class Blank: pass
 
 class tiny_PPLCNetV4Block():
   def __init__(self, p):
-    self.blocks = p.blocks
+    self.blocks = []
+    for i in range(len(p.blocks)): self.blocks.append(p.blocks[i])
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
