@@ -67,28 +67,28 @@ class tiny_PPLCNetV4LargeStem():
     self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b)
 
     self.pool = torch.nn.MaxPool2d(
-        kernel_size=p.pool.kernel_size,
-        stride=p.pool.stride,
-        padding=p.pool.padding,
-        dilation=p.pool.dilation,
-        return_indices=p.pool.return_indices,
-        ceil_mode=p.pool.ceil_mode,
+      kernel_size=p.pool.kernel_size,
+      stride=p.pool.stride,
+      padding=p.pool.padding,
+      dilation=p.pool.dilation,
+      return_indices=p.pool.return_indices,
+      ceil_mode=p.pool.ceil_mode,
     )
     
     self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3)
     self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4)
 
-  def forward(self, pixel_values):
-      embedding = self.stem1(pixel_values)
-      embedding = F.pad(embedding, (0, 1, 0, 1))
-      emb_stem_2a = self.stem2a(embedding)
-      emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
-      emb_stem_2a = self.stem2b(emb_stem_2a)
-      pooled_emb = self.pool(embedding)
-      embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
-      embedding = self.stem3(embedding)
-      embedding = self.stem4(embedding)
-      return embedding
+  def __call__(self, pixel_values):
+    embedding = self.stem1(pixel_values)
+    embedding = F.pad(embedding, (0, 1, 0, 1))
+    emb_stem_2a = self.stem2a(embedding)
+    emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
+    emb_stem_2a = self.stem2b(emb_stem_2a)
+    pooled_emb = self.pool(embedding)
+    embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
+    embedding = self.stem3(embedding)
+    embedding = self.stem4(embedding)
+    return embedding
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
@@ -150,116 +150,114 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
     resize_height = max(int(round(resize_height / 32) * 32), 32)
     resize_width = max(int(round(resize_width / 32) * 32), 32)
 
-    return resize_height, resize_width, torch.tensor(
-        [height, width], dtype=torch.float32, device=image.device
-    )
+    return resize_height, resize_width, torch.tensor([height, width], dtype=torch.float32, device=image.device)
 
 def preprocess(image):
-    image = np.array(image)
-    image = torch.from_numpy(image)
-    image = image.permute(2, 0, 1)
+  image = np.array(image)
+  image = torch.from_numpy(image)
+  image = image.permute(2, 0, 1)
 
-    target_sizes = []
-    grouped_images = image.unsqueeze(0)
-    resized_images_grouped = {}
-    target_shape_per_shape = {}
-    resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
-    target_shape_per_shape[0] = target_shape
-    stacked_images = torch.nn.functional.interpolate(grouped_images.float(), size=(resize_height, resize_width), mode="bilinear", align_corners=False, antialias=True)
+  target_sizes = []
+  grouped_images = image.unsqueeze(0)
+  resized_images_grouped = {}
+  target_shape_per_shape = {}
+  resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
+  target_shape_per_shape[0] = target_shape
+  stacked_images = torch.nn.functional.interpolate(grouped_images.float(), size=(resize_height, resize_width), mode="bilinear", align_corners=False, antialias=True)
 
-    resized_images_grouped[0] = stacked_images
-    resized_images = [resized_images_grouped[0][0]]
-    target_sizes = [target_shape_per_shape[0]]
-    grouped_images = resized_images[0].unsqueeze(0)
-    processed_images_grouped = {}
-    image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
-    image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
-    stacked_images = (
-        grouped_images.to(torch.float32)
-        - torch.tensor(image_mean, device=grouped_images.device).view(1, 3, 1, 1)
-    ) / torch.tensor(image_std, device=grouped_images.device).view(1, 3, 1, 1)
-    stacked_images = stacked_images[:, [2, 1, 0], :, :]
-    processed_images_grouped[0] = stacked_images
+  resized_images_grouped[0] = stacked_images
+  resized_images = [resized_images_grouped[0][0]]
+  target_sizes = [target_shape_per_shape[0]]
+  grouped_images = resized_images[0].unsqueeze(0)
+  processed_images_grouped = {}
+  image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
+  image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
+  stacked_images = (
+      grouped_images.to(torch.float32)
+      - torch.tensor(image_mean, device=grouped_images.device).view(1, 3, 1, 1)
+  ) / torch.tensor(image_std, device=grouped_images.device).view(1, 3, 1, 1)
+  stacked_images = stacked_images[:, [2, 1, 0], :, :]
+  processed_images_grouped[0] = stacked_images
 
-    pixel_values = [processed_images_grouped[0][0]]
-    return torch.stack(pixel_values), torch.stack(target_sizes)
+  pixel_values = [processed_images_grouped[0][0]]
+  return torch.stack(pixel_values), torch.stack(target_sizes)
 
 
 def _get_mini_boxes(contour):
-    bounding_box = cv2.minAreaRect(contour)
-    points = sorted(cv2.boxPoints(bounding_box), key=lambda x: x[0])
+  bounding_box = cv2.minAreaRect(contour)
+  points = sorted(cv2.boxPoints(bounding_box), key=lambda x: x[0])
 
-    left = sorted(points[:2], key=lambda x: x[1])
-    right = sorted(points[2:], key=lambda x: x[1])
+  left = sorted(points[:2], key=lambda x: x[1])
+  right = sorted(points[2:], key=lambda x: x[1])
 
-    box = [
-        left[0],   # top-left
-        right[0],  # top-right
-        right[1],  # bottom-right
-        left[1]    # bottom-left
-    ]
+  box = [
+      left[0],   # top-left
+      right[0],  # top-right
+      right[1],  # bottom-right
+      left[1]    # bottom-left
+  ]
 
-    return box, min(bounding_box[1])
+  return box, min(bounding_box[1])
 
 def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
-    height, width = bitmap.shape[:2]
-    box = polygon_bounding_box.copy()
-    xmin = max(0, min(math.floor(box[:, 0].min()), width - 1))
-    xmax = max(0, min(math.ceil(box[:, 0].max()), width - 1))
-    ymin = max(0, min(math.floor(box[:, 1].min()), height - 1))
-    ymax = max(0, min(math.ceil(box[:, 1].max()), height - 1))
+  height, width = bitmap.shape[:2]
+  box = polygon_bounding_box.copy()
+  xmin = max(0, min(math.floor(box[:, 0].min()), width - 1))
+  xmax = max(0, min(math.ceil(box[:, 0].max()), width - 1))
+  ymin = max(0, min(math.floor(box[:, 1].min()), height - 1))
+  ymax = max(0, min(math.ceil(box[:, 1].max()), height - 1))
 
-    mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
-    box[:, 0] = box[:, 0] - xmin
-    box[:, 1] = box[:, 1] - ymin
-    cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
-    return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+  mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
+  box[:, 0] = box[:, 0] - xmin
+  box[:, 1] = box[:, 1] - ymin
+  cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
+  return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
 
 def _expand_box(points, ratio): # ai slop that replaces _unclip...seems to work
-    rect = cv2.minAreaRect(points)
-    (cx, cy), (w, h), angle = rect
-    distance = (w * h * ratio) / (2 * max(w + h, 1e-6))
-    expanded_rect = ((cx, cy), (w + 2 * distance, h + 2 * distance), angle)
-    return cv2.boxPoints(expanded_rect)
+  rect = cv2.minAreaRect(points)
+  (cx, cy), (w, h), angle = rect
+  distance = (w * h * ratio) / (2 * max(w + h, 1e-6))
+  expanded_rect = ((cx, cy), (w + 2 * distance, h + 2 * distance), angle)
+  return cv2.boxPoints(expanded_rect)
 
 def _boxes_from_bitmap(
-    prediction: np.ndarray,
-    bitmap: np.ndarray,
-    dest_width: int,
-    dest_height: int,
-    box_threshold: float,
-    unclip_ratio: float,
-    min_size: int,
-    max_candidates: int,
+  prediction: np.ndarray,
+  bitmap: np.ndarray,
+  dest_width: int,
+  dest_height: int,
+  box_threshold: float,
+  unclip_ratio: float,
+  min_size: int,
+  max_candidates: int,
 ):
-    height, width = bitmap.shape
-    width_scale = dest_width / width
-    height_scale = dest_height / height
+  height, width = bitmap.shape
+  width_scale = dest_width / width
+  height_scale = dest_height / height
 
-    outs = cv2.findContours((bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-    contours = outs[0]
+  outs = cv2.findContours((bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+  contours = outs[0]
 
-    num_contours = min(len(contours), max_candidates)
+  num_contours = min(len(contours), max_candidates)
 
-    boxes = []
-    scores = []
-    for index in range(num_contours):
-        contour = contours[index]
-        points, short_side_length = _get_mini_boxes(contour)
-        points = np.array(points)
-        score = _get_box_score(prediction, points.reshape(-1, 2))
-        box = _expand_box(points, unclip_ratio)
-        box, short_side_length = _get_mini_boxes(box)
+  boxes = []
+  scores = []
+  for index in range(num_contours):
+    contour = contours[index]
+    points, short_side_length = _get_mini_boxes(contour)
+    points = np.array(points)
+    score = _get_box_score(prediction, points.reshape(-1, 2))
+    box = _expand_box(points, unclip_ratio)
+    box, short_side_length = _get_mini_boxes(box)
 
-        box = np.array(box)
-        for i in range(box.shape[0]):
-            box[i, 0] = max(0, min(round(box[i, 0] * width_scale), dest_width))
-            box[i, 1] = max(0, min(round(box[i, 1] * height_scale), dest_height))
+    box = np.array(box)
+    for i in range(box.shape[0]):
+      box[i, 0] = max(0, min(round(box[i, 0] * width_scale), dest_width))
+      box[i, 1] = max(0, min(round(box[i, 1] * height_scale), dest_height))
 
-        if short_side_length >= min_size + 2 and score >= box_threshold:
-            boxes.append(box.astype(np.int16))
-            scores.append(score)
-    return np.array(boxes, dtype=np.int16), scores
+    if short_side_length >= min_size + 2 and score >= box_threshold:
+      boxes.append(box.astype(np.int16))
+      scores.append(score)
+  return np.array(boxes, dtype=np.int16), scores
 
 def post_process_object_detection(
     last_hidden_state,
@@ -270,149 +268,149 @@ def post_process_object_detection(
     min_size: int = 3,
     unclip_ratio: float = 1.5,
 ):
-    results = []
-    prediction = last_hidden_state[0][0, :, :].cpu().detach().numpy()
-    size = target_sizes[0].cpu().detach().numpy()
-    src_height, src_width = size
-    mask = prediction > threshold
-    boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
-    results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
-    return results
+  results = []
+  prediction = last_hidden_state[0][0, :, :].cpu().detach().numpy()
+  size = target_sizes[0].cpu().detach().numpy()
+  src_height, src_width = size
+  mask = prediction > threshold
+  boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+  results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
+  return results
 
 def _normalize_dt_polys(boxes) -> np.ndarray:
-    polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
-    return polys
+  polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
+  return polys
 
 def get_target_size(shape):
-    default_height, default_width = 48, 320
-    ratio = max(shape[1] / shape[0], default_width / default_height)
+  default_height, default_width = 48, 320
+  ratio = max(shape[1] / shape[0], default_width / default_height)
 
-    target_width = int(default_height * ratio)
-    target_height = default_height
+  target_width = int(default_height * ratio)
+  target_height = default_height
 
-    ratio = shape[1] / float(shape[0])
-    target_width = min(target_width, math.ceil(default_height * ratio))
+  ratio = shape[1] / float(shape[0])
+  target_width = min(target_width, math.ceil(default_height * ratio))
 
-    return target_height, target_width
+  return target_height, target_width
 
 def pad(images):
-    pad_height, pad_width = 48, 320
+  pad_height, pad_width = 48, 320
 
-    image = images[0].unsqueeze(0)
+  image = images[0].unsqueeze(0)
+
+  h, w = image.shape[-2:]
+
+  # Resize if image exceeds target dimensions
+  if h > pad_height or w > pad_width:
+    scale = min(pad_height / h, pad_width / w)
+    new_h = max(1, int(h * scale))
+    new_w = max(1, int(w * scale))
+
+    image = torch.nn.functional.interpolate(
+        image.float(),
+        size=(new_h, new_w),
+        mode="bilinear",
+        align_corners=False,
+        antialias=True
+    )
 
     h, w = image.shape[-2:]
 
-    # Resize if image exceeds target dimensions
-    if h > pad_height or w > pad_width:
-        scale = min(pad_height / h, pad_width / w)
-        new_h = max(1, int(h * scale))
-        new_w = max(1, int(w * scale))
+  # Pad bottom and right
+  image = torch.nn.functional.pad(
+    image,
+    (0, pad_width - w, 0, pad_height - h),
+    mode="constant",
+    value=0
+  )
 
-        image = torch.nn.functional.interpolate(
-            image.float(),
-            size=(new_h, new_w),
-            mode="bilinear",
-            align_corners=False,
-            antialias=True
-        )
-
-        h, w = image.shape[-2:]
-
-    # Pad bottom and right
-    image = torch.nn.functional.pad(
-        image,
-        (0, pad_width - w, 0, pad_height - h),
-        mode="constant",
-        value=0
-    )
-
-    return [image[0]]
+  return [image[0]]
 
 def image_processor_preprocess(img):
-    image = np.array(img)
-    image = torch.from_numpy(image)
-    image = image.permute(2, 0, 1).unsqueeze(0)
+  image = np.array(img)
+  image = torch.from_numpy(image)
+  image = image.permute(2, 0, 1).unsqueeze(0)
 
-    resized_images_grouped = {}
+  resized_images_grouped = {}
 
-    target_height, target_width = get_target_size(image.shape[-2:])
+  target_height, target_width = get_target_size(image.shape[-2:])
 
-    stacked_images = torch.nn.functional.interpolate(image.float(), size=(target_height, target_width), mode="bilinear", align_corners=False)
-    stacked_images = stacked_images[:, [2, 1, 0], :, :]
-    resized_images_grouped[0] = stacked_images
-    resized_images = [resized_images_grouped[0][0]]
+  stacked_images = torch.nn.functional.interpolate(image.float(), size=(target_height, target_width), mode="bilinear", align_corners=False)
+  stacked_images = stacked_images[:, [2, 1, 0], :, :]
+  resized_images_grouped[0] = stacked_images
+  resized_images = [resized_images_grouped[0][0]]
 
-    image = resized_images[0].unsqueeze(0)
-    processed_images_grouped = {}
+  image = resized_images[0].unsqueeze(0)
+  processed_images_grouped = {}
 
 
-    mean = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
-    std = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
-    stacked_images = (image.to(torch.float32) - mean) / std
-    
-    processed_images_grouped[0] = stacked_images
-    processed_images = [processed_images_grouped[0][0]]
-    processed_images = pad(processed_images)
+  mean = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
+  std = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
+  stacked_images = (image.to(torch.float32) - mean) / std
+  
+  processed_images_grouped[0] = stacked_images
+  processed_images = [processed_images_grouped[0][0]]
+  processed_images = pad(processed_images)
 
-    return BatchFeature(data={"pixel_values": processed_images})
+  return BatchFeature(data={"pixel_values": processed_images})
 
 def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
-    logits = predictions.last_hidden_state
+  logits = predictions.last_hidden_state
 
-    _, preds_idx = logits.max(dim=-1)
+  _, preds_idx = logits.max(dim=-1)
 
-    selection = torch.ones(len(preds_idx[0]), dtype=torch.bool, device=preds_idx.device)
-    selection[1:] = preds_idx[0][1:] != preds_idx[0][:-1]
-    selection &= preds_idx[0] != 0
+  selection = torch.ones(len(preds_idx[0]), dtype=torch.bool, device=preds_idx.device)
+  selection[1:] = preds_idx[0][1:] != preds_idx[0][:-1]
+  selection &= preds_idx[0] != 0
 
-    character_list = []
-    for text_id in preds_idx[0][selection]: character_list.append(self.character_list[text_id])
+  character_list = []
+  for text_id in preds_idx[0][selection]: character_list.append(self.character_list[text_id])
 
-    results = ("".join(character_list))
+  results = ("".join(character_list))
 
-    return results
+  return results
 
 def ocr_inf(input):
-    image = read(input)
-    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    raw_img = Image.fromarray(raw_img)
-    pixel_values, target_sizes = preprocess(image=raw_img)
+  image = read(input)
+  raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+  raw_img = Image.fromarray(raw_img)
+  pixel_values, target_sizes = preprocess(image=raw_img)
 
-    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward(pixel_values)
-    hidden_states = (hidden_state,)
+  hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
+  hidden_states = (hidden_state,)
 
-    for block in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
-        hidden_state = block(hidden_state)
-        hidden_states += (hidden_state,)
+  for block in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
+    hidden_state = block(hidden_state)
+    hidden_states += (hidden_state,)
 
-    hidden_state = ()
-    for idx, stage in enumerate(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names):
-        if stage in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.out_features:
-            hidden_state += (hidden_states[idx],)
+  hidden_state = ()
+  for idx, stage in enumerate(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names):
+    if stage in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.out_features:
+      hidden_state += (hidden_states[idx],)
 
-    hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
-    logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+  hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
+  logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
-    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
-    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+  predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
+  polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
 
-    det_results = polys[0]
+  det_results = polys[0]
 
-    dt_boxes = np.array(det_results)
-    all_subs = []
-    for bno in range(len(dt_boxes)):
-        tmp_box = copy.deepcopy(dt_boxes[bno])
-        img_crop = ocr.paddlex_pipeline._pipeline._crop_by_polys.get_minarea_rect_crop(image, tmp_box)
-        all_subs.append(img_crop)
+  dt_boxes = np.array(det_results)
+  all_subs = []
+  for bno in range(len(dt_boxes)):
+    tmp_box = copy.deepcopy(dt_boxes[bno])
+    img_crop = ocr.paddlex_pipeline._pipeline._crop_by_polys.get_minarea_rect_crop(image, tmp_box)
+    all_subs.append(img_crop)
 
-    rec_results = []
-    for sub in all_subs:
-        img = Image.fromarray(sub)
-        model_inputs = image_processor_preprocess(img=img)
-        outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.forward(model_inputs)
-        res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
-        rec_results.append(res)
-    return rec_results
+  rec_results = []
+  for sub in all_subs:
+    img = Image.fromarray(sub)
+    model_inputs = image_processor_preprocess(img=img)
+    outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.forward(model_inputs)
+    res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
+    rec_results.append(res)
+  return rec_results
 
 result = ocr_inf("zonda.jpg")
 print(result)
