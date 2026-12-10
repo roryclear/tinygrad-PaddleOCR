@@ -43,14 +43,12 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
       padding_mode=p.pointwise_convolution.padding_mode,
     )
     self.pointwise_convolution.weight.data.copy_(p.pointwise_convolution.weight.data)
-
-    self.squeeze_excitation_module = p.squeeze_excitation_module
+    self.squeeze_excitation_module = tiny_PPOCRV6SmallDetSqueezeExcitationModule(p.squeeze_excitation_module)
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
     hidden_states = self.depthwise_convolution(hidden_states)
     hidden_states = self.pointwise_convolution(hidden_states)
     hidden_states = hidden_states + self.squeeze_excitation_module(hidden_states)
-
     return hidden_states
 
 class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
