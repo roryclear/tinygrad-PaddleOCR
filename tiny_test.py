@@ -15,6 +15,18 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPLCNetV4SqueezeExcitationModule():
+  def __init__(self, p):
+    self.avg_pool = p.avg_pool
+    self.convolutions = p.convolutions
+
+  def __call__(self, hidden_state):
+    residual = hidden_state
+    hidden_state = self.avg_pool(hidden_state)
+    for layer in self.convolutions: hidden_state = layer(hidden_state)
+    hidden_state = residual * hidden_state
+    return hidden_state
+
 class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
   def __init__(self, p):
     if type(p.token_conv) == torch.nn.Conv2d:
@@ -33,9 +45,10 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
       self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv)
-
-
-    self.token_squeeze_excitation = p.token_squeeze_excitation
+    if isinstance(p.token_squeeze_excitation, torch.nn.Identity):
+      self.token_squeeze_excitation = None
+    else:
+      self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(p.token_squeeze_excitation)
     self.channel_conv1 = p.channel_conv1
     self.channel_conv2 = p.channel_conv2
     self.channel_act_fn = p.channel_act_fn
@@ -43,7 +56,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
     hidden_states = self.token_conv(hidden_states)
-    hidden_states = self.token_squeeze_excitation(hidden_states)
+    if self.token_squeeze_excitation is not None: hidden_states = self.token_squeeze_excitation(hidden_states)
     residual = hidden_states
     hidden_states = self.channel_conv1(hidden_states)
     hidden_states = self.channel_act_fn(hidden_states)
