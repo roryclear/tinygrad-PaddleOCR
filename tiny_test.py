@@ -15,10 +15,35 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
+  def __init__(self, p):
+    self.avg_pool = p.avg_pool
+    self.conv1 = p.conv1
+    self.conv2 = p.conv2
+    self.act_fn = p.act_fn
+
+  def __call__(self, hidden_states):
+    residual = hidden_states
+    hidden_states = self.avg_pool(hidden_states)
+    hidden_states = self.conv2(self.act_fn(self.conv1(hidden_states)))
+    hidden_states = torch.clamp(0.2 * hidden_states + 0.5, min=0.0, max=1.0)
+    return residual * hidden_states 
+
 class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
   def __init__(self, p):
-    self.in_conv = p.in_conv
-    self.squeeze_excitation_block = p.squeeze_excitation_block
+    self.in_conv = torch.nn.Conv2d(
+      in_channels=p.in_conv.in_channels,
+      out_channels=p.in_conv.out_channels,
+      kernel_size=p.in_conv.kernel_size,
+      stride=p.in_conv.stride,
+      padding=p.in_conv.padding,
+      dilation=p.in_conv.dilation,
+      groups=p.in_conv.groups,
+      bias=False,
+      padding_mode=p.in_conv.padding_mode,
+    )
+    self.in_conv.weight.data.copy_(p.in_conv.weight.data)
+    self.squeeze_excitation_block = tiny_PPOCRV6SmallDetSqueezeExcitationModule(p.squeeze_excitation_block)
 
   def __call__(self, hidden_states):
     hidden_states = self.in_conv(hidden_states)
