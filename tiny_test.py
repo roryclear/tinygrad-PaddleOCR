@@ -17,10 +17,37 @@ class Blank: pass
 
 class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
   def __init__(self, p):
-    self.avg_pool = p.avg_pool
-    self.conv1 = p.conv1
-    self.conv2 = p.conv2
-    self.act_fn = p.act_fn
+    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
+
+    self.conv1 = torch.nn.Conv2d(
+      in_channels=p.conv1.in_channels,
+      out_channels=p.conv1.out_channels,
+      kernel_size=p.conv1.kernel_size,
+      stride=p.conv1.stride,
+      padding=p.conv1.padding,
+      dilation=p.conv1.dilation,
+      groups=p.conv1.groups,
+      bias=True,
+      padding_mode=p.conv1.padding_mode,
+    )
+    self.conv1.weight.data.copy_(p.conv1.weight.data)
+    self.conv1.bias.data.copy_(p.conv1.bias.data)
+
+    self.conv2 = torch.nn.Conv2d(
+      in_channels=p.conv2.in_channels,
+      out_channels=p.conv2.out_channels,
+      kernel_size=p.conv2.kernel_size,
+      stride=p.conv2.stride,
+      padding=p.conv2.padding,
+      dilation=p.conv2.dilation,
+      groups=p.conv2.groups,
+      bias=True,
+      padding_mode=p.conv2.padding_mode,
+    )
+    self.conv2.weight.data.copy_(p.conv2.weight.data)
+    self.conv2.bias.data.copy_(p.conv2.bias.data)
+
+    self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states):
     residual = hidden_states
