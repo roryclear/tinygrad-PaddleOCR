@@ -35,8 +35,8 @@ class tiny_PPLCNetV4LargeStem():
     self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a)
     self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b)
     self.pool = p.pool
-    self.stem3 = p.stem3
-    self.stem4 = p.stem4
+    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3)
+    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4)
 
   def forward(self, pixel_values):
       embedding = self.stem1(pixel_values)
