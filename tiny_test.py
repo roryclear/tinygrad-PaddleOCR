@@ -17,7 +17,6 @@ class Blank: pass
 
 class tiny_PPLCNetV4LargeStem():
     def __init__(self, p):
-      self.num_channels = p.num_channels
       self.stem1 = p.stem1
       self.stem2a = p.stem2a
       self.stem2b = p.stem2b
@@ -26,11 +25,6 @@ class tiny_PPLCNetV4LargeStem():
       self.stem4 = p.stem4
 
     def forward(self, pixel_values):
-        num_channels = pixel_values.shape[1]
-        if num_channels != self.num_channels:
-            raise ValueError(
-                "Make sure that the channel dimension of the pixel values match with the one set in the configuration."
-            )
         embedding = self.stem1(pixel_values)
         embedding = F.pad(embedding, (0, 1, 0, 1))
         emb_stem_2a = self.stem2a(embedding)
