@@ -29,7 +29,6 @@ class tiny_PPLCNetV4ConvLayer():
         padding_mode=p.convolution.padding_mode,
     )
     self.convolution.weight.data.copy_(p.convolution.weight.data)
-
     self.normalization = torch.nn.BatchNorm2d(
       num_features=p.normalization.num_features,
       eps=p.normalization.eps,
@@ -37,10 +36,8 @@ class tiny_PPLCNetV4ConvLayer():
       affine=p.normalization.affine,
       bias=p.normalization.bias is not None,
       track_running_stats=p.normalization.track_running_stats,
-      device=p.normalization.running_mean.device if p.normalization.track_running_stats
-            else (p.normalization.weight.device if p.normalization.affine else None),
-      dtype=p.normalization.running_mean.dtype if p.normalization.track_running_stats
-            else (p.normalization.weight.dtype if p.normalization.affine else None),
+      device=p.normalization.running_mean.device,
+      dtype=p.normalization.running_mean.dtype,
     )
 
     # todo...
@@ -55,15 +52,12 @@ class tiny_PPLCNetV4ConvLayer():
         self.normalization.num_batches_tracked.copy_(p.normalization.num_batches_tracked)
     self.normalization.train(p.normalization.training)
 
-
-    self.activation = p.activation
-    self.lab = p.lab
+    self.activation = torch.nn.ReLU()
 
   def __call__(self, input):
     hidden_state = self.convolution(input)
     hidden_state = self.normalization(hidden_state)
     hidden_state = self.activation(hidden_state)
-    hidden_state = self.lab(hidden_state)
     return hidden_state
 
 class tiny_PPLCNetV4LargeStem():
