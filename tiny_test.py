@@ -32,7 +32,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       self.token_conv.weight.data.copy_(p.token_conv.weight.data)
       self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
-      self.token_conv = p.token_conv
+      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv)
 
 
     self.token_squeeze_excitation = p.token_squeeze_excitation
@@ -98,7 +98,7 @@ class tiny_PPLCNetV4ConvLayer():
         self.normalization.num_batches_tracked.copy_(p.normalization.num_batches_tracked)
     self.normalization.train(p.normalization.training)
 
-    self.activation = torch.nn.ReLU()
+    self.activation = p.activation
 
   def __call__(self, input):
     hidden_state = self.convolution(input)
@@ -154,8 +154,6 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-print(type(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]))
-print(inspect.getsource(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].forward))
 #exit()
 for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
