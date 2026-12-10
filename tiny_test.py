@@ -15,7 +15,7 @@ import torch.nn.functional as F
 
 class Blank: pass
 
-class PPLCNetV4ConvLayer():
+class tiny_PPLCNetV4ConvLayer():
   def __init__(self, p):
     self.convolution = p.convolution
     self.normalization = p.normalization
@@ -31,9 +31,9 @@ class PPLCNetV4ConvLayer():
 
 class tiny_PPLCNetV4LargeStem():
   def __init__(self, p):
-    self.stem1 = PPLCNetV4ConvLayer(p.stem1)
-    self.stem2a = PPLCNetV4ConvLayer(p.stem2a)
-    self.stem2b = PPLCNetV4ConvLayer(p.stem2b)
+    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1)
+    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a)
+    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b)
     self.pool = p.pool
     self.stem3 = p.stem3
     self.stem4 = p.stem4
@@ -68,6 +68,7 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+
 #ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.forward
 
 class BatchFeature(UserDict):
