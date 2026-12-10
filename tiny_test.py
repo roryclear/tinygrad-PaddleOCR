@@ -17,8 +17,12 @@ class Blank: pass
 
 class tiny_PPOCRV6SmallDetNeck():
   def __init__(self, p):
-    self.insert_conv = p.insert_conv
-    self.input_conv = p.input_conv
+    self.insert_conv = []
+    for i in range(len(p.insert_conv)): self.insert_conv.append(p.insert_conv[i])
+
+    self.input_conv = []
+    for i in range(len(p.input_conv)): self.input_conv.append(p.input_conv[i])
+
     self.interpolate_mode = p.interpolate_mode
 
   def __call__(self, feature_maps):
