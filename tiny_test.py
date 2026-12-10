@@ -29,8 +29,33 @@ class tiny_PPLCNetV4ConvLayer():
         padding_mode=p.convolution.padding_mode,
     )
     self.convolution.weight.data.copy_(p.convolution.weight.data)
-    
-    self.normalization = p.normalization
+
+    self.normalization = torch.nn.BatchNorm2d(
+      num_features=p.normalization.num_features,
+      eps=p.normalization.eps,
+      momentum=p.normalization.momentum,
+      affine=p.normalization.affine,
+      bias=p.normalization.bias is not None,
+      track_running_stats=p.normalization.track_running_stats,
+      device=p.normalization.running_mean.device if p.normalization.track_running_stats
+            else (p.normalization.weight.device if p.normalization.affine else None),
+      dtype=p.normalization.running_mean.dtype if p.normalization.track_running_stats
+            else (p.normalization.weight.dtype if p.normalization.affine else None),
+    )
+
+    # todo...
+    with torch.no_grad():
+      if p.normalization.affine:
+        self.normalization.weight.copy_(p.normalization.weight)
+        if p.normalization.bias is not None: self.normalization.bias.copy_(p.normalization.bias)
+
+      if p.normalization.track_running_stats:
+        self.normalization.running_mean.copy_(p.normalization.running_mean)
+        self.normalization.running_var.copy_(p.normalization.running_var)
+        self.normalization.num_batches_tracked.copy_(p.normalization.num_batches_tracked)
+    self.normalization.train(p.normalization.training)
+
+
     self.activation = p.activation
     self.lab = p.lab
 
