@@ -17,8 +17,33 @@ class Blank: pass
 
 class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
   def __init__(self, p):
-    self.depthwise_convolution = p.depthwise_convolution
-    self.pointwise_convolution = p.pointwise_convolution
+    self.depthwise_convolution = torch.nn.Conv2d(
+      in_channels=p.depthwise_convolution.in_channels,
+      out_channels=p.depthwise_convolution.out_channels,
+      kernel_size=p.depthwise_convolution.kernel_size,
+      stride=p.depthwise_convolution.stride,
+      padding=p.depthwise_convolution.padding,
+      dilation=p.depthwise_convolution.dilation,
+      groups=p.depthwise_convolution.groups,
+      bias=True,
+      padding_mode=p.depthwise_convolution.padding_mode,
+    )
+    self.depthwise_convolution.weight.data.copy_(p.depthwise_convolution.weight.data)
+    self.depthwise_convolution.bias.data.copy_(p.depthwise_convolution.bias.data)
+
+    self.pointwise_convolution = torch.nn.Conv2d(
+      in_channels=p.pointwise_convolution.in_channels,
+      out_channels=p.pointwise_convolution.out_channels,
+      kernel_size=p.pointwise_convolution.kernel_size,
+      stride=p.pointwise_convolution.stride,
+      padding=p.pointwise_convolution.padding,
+      dilation=p.pointwise_convolution.dilation,
+      groups=p.pointwise_convolution.groups,
+      bias=False,
+      padding_mode=p.pointwise_convolution.padding_mode,
+    )
+    self.pointwise_convolution.weight.data.copy_(p.pointwise_convolution.weight.data)
+
     self.squeeze_excitation_module = p.squeeze_excitation_module
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
