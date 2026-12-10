@@ -15,26 +15,40 @@ import torch.nn.functional as F
 
 class Blank: pass
 
-class tiny_PPLCNetV4LargeStem():
-    def __init__(self, p):
-      self.stem1 = p.stem1
-      self.stem2a = p.stem2a
-      self.stem2b = p.stem2b
-      self.pool = p.pool
-      self.stem3 = p.stem3
-      self.stem4 = p.stem4
+class PPLCNetV4ConvLayer():
+  def __init__(self, p):
+    self.convolution = p.convolution
+    self.normalization = p.normalization
+    self.activation = p.activation
+    self.lab = p.lab
 
-    def forward(self, pixel_values):
-        embedding = self.stem1(pixel_values)
-        embedding = F.pad(embedding, (0, 1, 0, 1))
-        emb_stem_2a = self.stem2a(embedding)
-        emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
-        emb_stem_2a = self.stem2b(emb_stem_2a)
-        pooled_emb = self.pool(embedding)
-        embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
-        embedding = self.stem3(embedding)
-        embedding = self.stem4(embedding)
-        return embedding
+  def __call__(self, input):
+    hidden_state = self.convolution(input)
+    hidden_state = self.normalization(hidden_state)
+    hidden_state = self.activation(hidden_state)
+    hidden_state = self.lab(hidden_state)
+    return hidden_state
+
+class tiny_PPLCNetV4LargeStem():
+  def __init__(self, p):
+    self.stem1 = PPLCNetV4ConvLayer(p.stem1)
+    self.stem2a = PPLCNetV4ConvLayer(p.stem2a)
+    self.stem2b = PPLCNetV4ConvLayer(p.stem2b)
+    self.pool = p.pool
+    self.stem3 = p.stem3
+    self.stem4 = p.stem4
+
+  def forward(self, pixel_values):
+      embedding = self.stem1(pixel_values)
+      embedding = F.pad(embedding, (0, 1, 0, 1))
+      emb_stem_2a = self.stem2a(embedding)
+      emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
+      emb_stem_2a = self.stem2b(emb_stem_2a)
+      pooled_emb = self.pool(embedding)
+      embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
+      embedding = self.stem3(embedding)
+      embedding = self.stem4(embedding)
+      return embedding
 
 ocr = PaddleOCR(
     text_detection_model_name="PP-OCRv6_tiny_det",
