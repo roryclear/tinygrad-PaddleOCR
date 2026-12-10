@@ -15,6 +15,19 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
+  def __init__(self, p):
+    self.depthwise_convolution = p.depthwise_convolution
+    self.pointwise_convolution = p.pointwise_convolution
+    self.squeeze_excitation_module = p.squeeze_excitation_module
+
+  def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    hidden_states = self.depthwise_convolution(hidden_states)
+    hidden_states = self.pointwise_convolution(hidden_states)
+    hidden_states = hidden_states + self.squeeze_excitation_module(hidden_states)
+
+    return hidden_states
+
 class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
   def __init__(self, p):
     self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
@@ -83,7 +96,8 @@ class tiny_PPOCRV6SmallDetNeck():
     for i in range(len(p.insert_conv)): self.insert_conv.append(tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(p.insert_conv[i]))
 
     self.input_conv = []
-    for i in range(len(p.input_conv)): self.input_conv.append(p.input_conv[i])
+    for i in range(len(p.input_conv)):
+      self.input_conv.append(tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(p.input_conv[i]))
 
     self.interpolate_mode = p.interpolate_mode
 
