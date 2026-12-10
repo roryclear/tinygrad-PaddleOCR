@@ -122,8 +122,6 @@ class tiny_PPOCRV6SmallDetNeck():
     for i in range(len(p.input_conv)):
       self.input_conv.append(tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(p.input_conv[i]))
 
-    self.interpolate_mode = p.interpolate_mode
-
   def __call__(self, feature_maps):
     fused = []
     for conv, feature in zip(self.insert_conv, feature_maps):  # [p2, p3, p4, p5]
@@ -131,7 +129,7 @@ class tiny_PPOCRV6SmallDetNeck():
       fused.append(hidden_states)
 
     for i in range(2, -1, -1):  # p4 -> p3-> p2
-      fused[i] = fused[i] + F.interpolate(fused[i + 1], scale_factor=2, mode=self.interpolate_mode)
+      fused[i] = fused[i] + F.interpolate(fused[i + 1], scale_factor=2, mode="nearest")
 
     features = []
     for conv, feat in zip(self.input_conv, [fused[0], fused[1], fused[2], fused[3]]):
@@ -141,7 +139,7 @@ class tiny_PPOCRV6SmallDetNeck():
     upsample_scales = [1, 2, 4, 8]  # p2, p3, p4, p5
     for feat, scale in zip(features, upsample_scales):
       if scale != 1:
-        hidden_states = F.interpolate(feat, scale_factor=scale, mode=self.interpolate_mode)
+        hidden_states = F.interpolate(feat, scale_factor=scale, mode="nearest")
       else:
         hidden_states = feat
       processed.append(hidden_states)
