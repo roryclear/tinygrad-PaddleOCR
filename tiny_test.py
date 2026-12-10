@@ -15,6 +15,37 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetNeck():
+  def __init__(self, p):
+    self.insert_conv = p.insert_conv
+    self.input_conv = p.input_conv
+    self.interpolate_mode = p.interpolate_mode
+
+  def __call__(self, feature_maps):
+    fused = []
+    for conv, feature in zip(self.insert_conv, feature_maps):  # [p2, p3, p4, p5]
+      hidden_states = conv(feature)
+      fused.append(hidden_states)
+
+    for i in range(2, -1, -1):  # p4 -> p3-> p2
+      fused[i] = fused[i] + F.interpolate(fused[i + 1], scale_factor=2, mode=self.interpolate_mode)
+
+    features = []
+    for conv, feat in zip(self.input_conv, [fused[0], fused[1], fused[2], fused[3]]):
+      features.append(conv(feat))
+
+    processed = []
+    upsample_scales = [1, 2, 4, 8]  # p2, p3, p4, p5
+    for feat, scale in zip(features, upsample_scales):
+      if scale != 1:
+        hidden_states = F.interpolate(feat, scale_factor=scale, mode=self.interpolate_mode)
+      else:
+        hidden_states = feat
+      processed.append(hidden_states)
+
+    fused_feature_map = torch.cat(processed[::-1], dim=1)  # [p5, p4, p3, p2]
+    return fused_feature_map
+
 class tiny_PPLCNetV4SqueezeExcitationModule():
   def __init__(self, p):
     self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=p.avg_pool.output_size)
@@ -198,6 +229,8 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Bl
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
 for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+
+ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
 '''
 from huggingface_hub import hf_hub_download
@@ -477,7 +510,7 @@ def ocr_inf(input):
   # stage_names from ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
   for i in range(1, 5): hidden_state += (hidden_states[i],)
 
-  hidden_state = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
+  hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
   logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
   predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
