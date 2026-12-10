@@ -15,6 +15,14 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPLCNetV4Block():
+  def __init__(self, p):
+    self.blocks = p.blocks
+
+  def __call__(self, hidden_states):
+    for block in self.blocks: hidden_states = block(hidden_states)
+    return hidden_states
+
 class tiny_PPLCNetV4ConvLayer():
   def __init__(self, p):
     self.convolution = torch.nn.Conv2d(
@@ -108,8 +116,10 @@ ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-#print(type(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]))
-for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(Blank())
+print(type(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]))
+print(inspect.getsource(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].forward))
+#exit()
+for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
 ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
 
 '''
@@ -382,7 +392,7 @@ def ocr_inf(input):
   hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
   hidden_states = (hidden_state,)
 
-  for block in ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
+  for block in ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
     hidden_state = block(hidden_state)
     hidden_states += (hidden_state,)
 
