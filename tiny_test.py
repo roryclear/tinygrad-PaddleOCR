@@ -17,7 +17,24 @@ class Blank: pass
 
 class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
   def __init__(self, p):
-    self.token_conv = p.token_conv
+    if type(p.token_conv) == torch.nn.Conv2d:
+      self.token_conv = torch.nn.Conv2d(
+        in_channels=p.token_conv.in_channels,
+        out_channels=p.token_conv.out_channels,
+        kernel_size=p.token_conv.kernel_size,
+        stride=p.token_conv.stride,
+        padding=p.token_conv.padding,
+        dilation=p.token_conv.dilation,
+        groups=p.token_conv.groups,
+        bias=True,
+        padding_mode=p.token_conv.padding_mode,
+      )
+      self.token_conv.weight.data.copy_(p.token_conv.weight.data)
+      self.token_conv.bias.data.copy_(p.token_conv.bias.data)
+    else:
+      self.token_conv = p.token_conv
+
+
     self.token_squeeze_excitation = p.token_squeeze_excitation
     self.channel_conv1 = p.channel_conv1
     self.channel_conv2 = p.channel_conv2
