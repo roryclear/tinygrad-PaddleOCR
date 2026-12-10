@@ -596,34 +596,60 @@ def ocr_inf(input):
     rec_results.append(res)
   return rec_results
 
-ocr = PaddleOCR(
-    text_detection_model_name="PP-OCRv6_tiny_det",
-    text_recognition_model_name="PP-OCRv6_small_rec",
-    engine="transformers",
-    use_doc_orientation_classify=False,
-    use_doc_unwarping=False,
-    use_textline_orientation=False,
-)
+def load_ocr(size="small"):
+  ocr = PaddleOCR(
+      text_detection_model_name="PP-OCRv6_tiny_det",
+      text_recognition_model_name=f"PP-OCRv6_{size}_rec",
+      engine="transformers",
+      use_doc_orientation_classify=False,
+      use_doc_unwarping=False,
+      use_textline_orientation=False,
+  )
 
-ocr2 = Blank()
-ocr2.paddlex_pipeline = Blank()
-ocr2.paddlex_pipeline._pipeline = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
-ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
+  ocr2 = Blank()
+  ocr2.paddlex_pipeline = Blank()
+  ocr2.paddlex_pipeline._pipeline = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
+  for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
+  return ocr, ocr2
+
+ocr, ocr2 = load_ocr("small")
 result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
 result = ocr_inf("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
+result = ocr_inf("tiguan.png")
+assert result == ["AK64 DMV"]
+print("done")
+
+ocr, ocr2 = load_ocr("tiny")
+result = ocr_inf("zonda.jpg")
+print(result)
+assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
+result = ocr_inf("f1.jpg")
+print(result)
+assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
+result = ocr_inf("tiguan.png")
+assert result == ["AK64 DMV"]
+print("done")
+
+ocr, ocr2 = load_ocr("medium")
+result = ocr_inf("zonda.jpg")
+print(result)
+assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
+result = ocr_inf("f1.jpg")
+print(result)
+assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMW Japan']
 result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
