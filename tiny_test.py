@@ -17,7 +17,19 @@ class Blank: pass
 
 class tiny_PPLCNetV4ConvLayer():
   def __init__(self, p):
-    self.convolution = p.convolution
+    self.convolution = torch.nn.Conv2d(
+        in_channels=p.convolution.in_channels,
+        out_channels=p.convolution.out_channels,
+        kernel_size=p.convolution.kernel_size,
+        stride=p.convolution.stride,
+        padding=p.convolution.padding,
+        dilation=p.convolution.dilation,
+        groups=p.convolution.groups,
+        bias=False,
+        padding_mode=p.convolution.padding_mode,
+    )
+    self.convolution.weight.data.copy_(p.convolution.weight.data)
+    
     self.normalization = p.normalization
     self.activation = p.activation
     self.lab = p.lab
