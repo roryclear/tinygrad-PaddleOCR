@@ -15,10 +15,30 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
+  def __init__(self, p):
+    self.token_conv = p.token_conv
+    self.token_squeeze_excitation = p.token_squeeze_excitation
+    self.channel_conv1 = p.channel_conv1
+    self.channel_conv2 = p.channel_conv2
+    self.channel_act_fn = p.channel_act_fn
+    self.has_residual = p.has_residual
+
+  def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
+    hidden_states = self.token_conv(hidden_states)
+    hidden_states = self.token_squeeze_excitation(hidden_states)
+    residual = hidden_states
+    hidden_states = self.channel_conv1(hidden_states)
+    hidden_states = self.channel_act_fn(hidden_states)
+    hidden_states = self.channel_conv2(hidden_states)
+    hidden_states = residual + hidden_states if self.has_residual else hidden_states
+    return hidden_states
+
 class tiny_PPLCNetV4Block():
   def __init__(self, p):
     self.blocks = []
-    for i in range(len(p.blocks)): self.blocks.append(p.blocks[i])
+    for i in range(len(p.blocks)):
+      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i]))
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
