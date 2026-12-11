@@ -634,8 +634,7 @@ def image_processor_preprocess(img):
   processed_images = pad(processed_images)
   return torch.stack(processed_images)
 
-def post_process_text_recognition(self, predictions,) -> list[dict[str, str | float]]:
-  logits = predictions.last_hidden_state
+def post_process_text_recognition(self, logits,) -> list[dict[str, str | float]]:
 
   _, preds_idx = logits.max(dim=-1)
 
@@ -732,7 +731,8 @@ def ocr_inf(input):
     img = Image.fromarray(sub)
     pixel_values = image_processor_preprocess(img=img)
     outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.infer.forward(pixel_values=pixel_values)
-    res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
+    logits = outputs.last_hidden_state
+    res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, logits)
     rec_results.append(res)
   return rec_results
 
