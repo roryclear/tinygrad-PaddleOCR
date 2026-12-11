@@ -15,6 +15,20 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetHead():
+  def __init__(self, p):
+    self.conv_down = p.conv_down
+    self.conv_up = p.conv_up
+    self.conv_final = p.conv_final
+
+  def __call__(self, hidden_states: torch.Tensor):
+    hidden_states = self.conv_down(hidden_states)
+    hidden_states = self.conv_up(hidden_states)
+    hidden_states = self.conv_final(hidden_states)
+    hidden_states = torch.sigmoid(hidden_states)
+    return hidden_states
+
+
 class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
   def __init__(self, p):
     self.depthwise_convolution = torch.nn.Conv2d(
@@ -573,7 +587,7 @@ def ocr_inf(input):
   for i in range(1, 5): hidden_state += (hidden_states[i],)
 
   hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
-  logits = ocr.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+  logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
   predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
   polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
@@ -611,6 +625,7 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
@@ -618,7 +633,6 @@ def load_ocr(size="small"):
   for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
-
   return ocr, ocr2
 
 ocr, ocr2 = load_ocr("small")
