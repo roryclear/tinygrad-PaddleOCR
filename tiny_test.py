@@ -136,24 +136,19 @@ class tiny_PPOCRV6SmallDetHead():
   def __init__(self, p):
     self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_down)
     self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_up)
-
     self.conv_final = torch.nn.ConvTranspose2d(
-      in_channels=p.conv_final.in_channels,
-      out_channels=p.conv_final.out_channels,
-      kernel_size=p.conv_final.kernel_size,
-      stride=p.conv_final.stride,
-      padding=p.conv_final.padding,
-      output_padding=p.conv_final.output_padding,
-      groups=p.conv_final.groups,
+      in_channels=16,
+      out_channels=1,
+      kernel_size=(2, 2),
+      stride=(2, 2),
+      padding=(0, 0),
+      output_padding=(0, 0),
+      groups=1,
       bias=True,
-      dilation=p.conv_final.dilation,
-      padding_mode=p.conv_final.padding_mode,
+      dilation=(1, 1),
+      padding_mode="zeros",
     )
-
-    self.conv_final.weight.data.copy_(p.conv_final.weight.data)
-    self.conv_final.bias.data.copy_(p.conv_final.bias.data)
     
-
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.conv_down(hidden_states)
     hidden_states = self.conv_up(hidden_states)
@@ -823,6 +818,9 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head)
+
+  # copy weights
+
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
@@ -833,9 +831,15 @@ def load_ocr(size="small"):
 
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
-  return ocr, ocr2
 
-ocr, ocr2 = load_ocr("small")
+
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data)
+
+
+  return ocr2
+
+ocr2 = load_ocr("small")
 result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
@@ -846,7 +850,7 @@ result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
 
-ocr, ocr2 = load_ocr("tiny")
+ocr2 = load_ocr("tiny")
 result = ocr_inf("zonda.jpg", size="tiny")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
@@ -857,7 +861,7 @@ result = ocr_inf("tiguan.png", size="tiny")
 assert result == ["AK64 DMV"]
 print("done")
 
-ocr, ocr2 = load_ocr("medium")
+ocr2 = load_ocr("medium")
 result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
