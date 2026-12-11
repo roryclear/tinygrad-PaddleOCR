@@ -15,6 +15,7 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+
 class tiny_PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, p):
     if isinstance(p.convolution, torch.nn.modules.conv.Conv2d):
@@ -731,7 +732,7 @@ def ocr_inf(input):
   for sub in all_subs:
     img = Image.fromarray(sub)
     model_inputs = image_processor_preprocess(img=img)
-    outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.forward(model_inputs)
+    outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.infer.forward(**model_inputs)
     res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, outputs)
     rec_results.append(res)
   return rec_results
