@@ -653,21 +653,10 @@ def post_process_text_recognition(self, predictions,) -> list[dict[str, str | fl
 def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
   bounding_box = cv2.minAreaRect(np.array(points).astype(np.int32))
   points = sorted(list(cv2.boxPoints(bounding_box)), key=lambda x: x[0])
-
-  index_a, index_b, index_c, index_d = 0, 1, 2, 3
-  if points[1][1] > points[0][1]:
-    index_a = 0
-    index_d = 1
-  else:
-    index_a = 1
-    index_d = 0
-  if points[3][1] > points[2][1]:
-    index_b = 2
-    index_c = 3
-  else:
-    index_b = 3
-    index_c = 2
-
+  index_a = min(range(2), key=lambda i: points[i][1])
+  index_d = max(range(2), key=lambda i: points[i][1])
+  index_b = min(range(2, 4), key=lambda i: points[i][1])
+  index_c = max(range(2, 4), key=lambda i: points[i][1])
   box = [points[index_a], points[index_b], points[index_c], points[index_d]]
   crop_img = get_rotate_crop_image(img, np.array(box))
   return crop_img
