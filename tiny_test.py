@@ -12,6 +12,7 @@ import copy
 
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 import torch.nn.functional as F
+import transformers
 
 class Blank: pass
 
@@ -19,7 +20,10 @@ class Blank: pass
 
 class tiny_PPLCNetV4Encoder():
   def __init__(self, p):
-    self.convolution = p.convolution
+    if isinstance(p.convolution, transformers.models.pp_lcnet_v4.modeling_pp_lcnet_v4.PPLCNetV4LargeStem):
+      self.convolution = tiny_PPLCNetV4LargeStem(p.convolution)
+    else:
+      self.convolution = p.convolution
     self.blocks = []
     for i in range(len(p.blocks)): self.blocks.append(tiny_PPLCNetV4Block(p.blocks[i]))
   
@@ -39,7 +43,7 @@ class tiny_PPLCNetV4Backbone():
   def __call__(self, pixel_values: torch.Tensor):
     hidden_states = self.encoder(pixel_values)
     feature_maps = ()
-    for i in range(5): feature_maps += (hidden_states[i],)
+    for i in range(5): feature_maps += (hidden_states[i],) # todo just output the sum instead of a list from tiny_PPLCNetV4Encoder
     return feature_maps
 
 class tiny_PPOCRV6RecHead():
