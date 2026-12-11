@@ -16,6 +16,8 @@ import transformers
 
 class Blank: pass
 
+import pickle
+
 # huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
 
 class tiny_PPLCNetV4Encoder():
@@ -696,7 +698,7 @@ def image_processor_preprocess(img):
   processed_images = pad(processed_images)
   return torch.stack(processed_images)
 
-def post_process_text_recognition(self, logits,) -> list[dict[str, str | float]]:
+def post_process_text_recognition(character_list, logits,) -> list[dict[str, str | float]]:
 
   _, preds_idx = logits.max(dim=-1)
 
@@ -704,11 +706,9 @@ def post_process_text_recognition(self, logits,) -> list[dict[str, str | float]]
   selection[1:] = preds_idx[0][1:] != preds_idx[0][:-1]
   selection &= preds_idx[0] != 0
 
-  character_list = []
-  for text_id in preds_idx[0][selection]: character_list.append(self.character_list[text_id])
-
-  results = ("".join(character_list))
-
+  output = []
+  for text_id in preds_idx[0][selection]: output.append(character_list[text_id])
+  results = ("".join(output))
   return results
 
 def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
@@ -761,7 +761,7 @@ def text_rec_model_forward(self, pixel_values: torch.Tensor):
   return head_outputs.last_hidden_state
        
 
-def ocr_inf(input):
+def ocr_inf(input, size="small"):
   image = read(input)
   raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
   raw_img = Image.fromarray(raw_img)
@@ -794,12 +794,17 @@ def ocr_inf(input):
     img_crop = get_minarea_rect_crop(image, tmp_box)
     all_subs.append(img_crop)
 
+  if size == "tiny":
+    with open("character_list_tiny.pkl", "rb") as f: character_list = pickle.load(f)
+  else:
+    with open("character_list.pkl", "rb") as f: character_list = pickle.load(f)
+
   rec_results = []
   for sub in all_subs:
     img = Image.fromarray(sub)
     pixel_values = image_processor_preprocess(img=img)
     logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
-    res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, logits)
+    res = post_process_text_recognition(character_list, logits)
     rec_results.append(res)
   return rec_results
 
@@ -843,13 +848,13 @@ assert result == ["AK64 DMV"]
 print("done")
 
 ocr, ocr2 = load_ocr("tiny")
-result = ocr_inf("zonda.jpg")
+result = ocr_inf("zonda.jpg", size="tiny")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
-result = ocr_inf("f1.jpg")
+result = ocr_inf("f1.jpg", size="tiny")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
-result = ocr_inf("tiguan.png")
+result = ocr_inf("tiguan.png", size="tiny")
 assert result == ["AK64 DMV"]
 print("done")
 
