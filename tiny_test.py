@@ -46,7 +46,30 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
       self.convolution.weight.data.copy_(p.convolution.weight.data)
       self.convolution.bias.data.copy_(p.convolution.bias.data)
       
-    self.norm = p.norm
+
+    self.norm = torch.nn.BatchNorm2d(
+      num_features=p.norm.num_features,
+      eps=p.norm.eps,
+      momentum=p.norm.momentum,
+      affine=p.norm.affine,
+      bias=p.norm.bias is not None,
+      track_running_stats=p.norm.track_running_stats,
+      device=p.norm.running_mean.device,
+      dtype=p.norm.running_mean.dtype,
+    )
+
+    # todo...
+    with torch.no_grad():
+      if p.norm.affine:
+        self.norm.weight.copy_(p.norm.weight)
+        if p.norm.bias is not None: self.norm.bias.copy_(p.norm.bias)
+
+      if p.norm.track_running_stats:
+        self.norm.running_mean.copy_(p.norm.running_mean)
+        self.norm.running_var.copy_(p.norm.running_var)
+        self.norm.num_batches_tracked.copy_(p.norm.num_batches_tracked)
+    self.norm.train(p.norm.training)
+    
     self.act_fn = p.act_fn
     #self.act_fn = torch.nn.modules.activation.ReLU()
 
