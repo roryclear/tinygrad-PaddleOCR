@@ -81,7 +81,6 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
       bias=False,
       padding_mode="zeros",
     )
-      self.convolution.weight.data.copy_(p.convolution.weight.data)
     else:
       self.convolution = torch.nn.ConvTranspose2d(
         in_channels=16,
@@ -819,7 +818,6 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head)
 
-  # copy weights
 
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
@@ -832,10 +830,13 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
 
+  # copy weights
 
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data)
 
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data.copy_(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data)
 
   return ocr2
 
