@@ -30,11 +30,8 @@ class tiny_PPLCNetV4Backbone():
   @filter_output_hidden_states
   def __call__(self, pixel_values: torch.Tensor, **kwargs: Unpack[TransformersKwargs]):
     hidden_states = self.encoder(pixel_values, **kwargs).hidden_states
-
     feature_maps = ()
-    for idx, stage in enumerate(self.stage_names):
-      if stage in self.out_features: feature_maps += (hidden_states[idx],)
-
+    for i in range(5): feature_maps += (hidden_states[i],)
     return BackboneOutput(feature_maps=feature_maps, hidden_states=hidden_states)
 
 class tiny_PPOCRV6RecHead():
