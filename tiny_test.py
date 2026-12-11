@@ -15,9 +15,23 @@ import torch.nn.functional as F
 
 class Blank: pass
 
-class PPOCRV6RecForTextRecognition():
+# huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
+
+from transformers.modeling_outputs import BaseModelOutputWithNoAttention
+
+class tiny_PPOCRV6RecHead():
   def __init__(self, p):
-    self.model = p.model
+    self.backbone = p.backbone
+
+  def __call__(self, pixel_values):
+    outputs = self.backbone(pixel_values)
+    hidden_state = outputs.feature_maps[-1]
+    hidden_state = F.avg_pool2d(hidden_state, (3, 2))
+    return BaseModelOutputWithNoAttention(last_hidden_state=hidden_state, hidden_states=outputs.hidden_states,)
+
+class tiny_PPOCRV6RecForTextRecognition():
+  def __init__(self, p):
+    self.model = tiny_PPOCRV6RecHead(p.model)
     self.head = p.head
 
   def __call__(self, pixel_values):
@@ -776,7 +790,7 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
+  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
   return ocr, ocr2
 
 ocr, ocr2 = load_ocr("small")
