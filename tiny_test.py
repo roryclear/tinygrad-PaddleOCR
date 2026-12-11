@@ -17,12 +17,27 @@ class Blank: pass
 
 # huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
 
+class tiny_PPLCNetV4Encoder():
+  def __init__(self, p):
+    self.config = p.config
+    self.convolution = p.convolution
+    self.blocks = p.blocks
+  
+  def __call__(self, pixel_values: torch.Tensor):
+      ret = [] # just guessed this is how it works...test passes
+      hidden_state = self.convolution(pixel_values)
+      ret.append(hidden_state)
+      for block in self.blocks:
+        hidden_state = block(hidden_state)
+        ret.append(hidden_state)
+      return ret
+
 class tiny_PPLCNetV4Backbone():
   def __init__(self, p):
-    self.encoder = p.encoder
+    self.encoder = tiny_PPLCNetV4Encoder(p.encoder)
 
   def __call__(self, pixel_values: torch.Tensor):
-    hidden_states = self.encoder(pixel_values, output_hidden_states=True).hidden_states
+    hidden_states = self.encoder(pixel_values)
     feature_maps = ()
     for i in range(5): feature_maps += (hidden_states[i],)
     return feature_maps
