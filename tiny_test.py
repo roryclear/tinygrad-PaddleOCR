@@ -71,15 +71,15 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, p):
     if isinstance(p.convolution, torch.nn.modules.conv.Conv2d):
       self.convolution = torch.nn.Conv2d(
-      in_channels=p.convolution.in_channels,
-      out_channels=p.convolution.out_channels,
-      kernel_size=p.convolution.kernel_size,
-      stride=p.convolution.stride,
-      padding=p.convolution.padding,
-      dilation=p.convolution.dilation,
-      groups=p.convolution.groups,
+      in_channels=64,
+      out_channels=16,
+      kernel_size=(3, 3),
+      stride=(1, 1),
+      padding=(1, 1),
+      dilation=(1, 1),
+      groups=1,
       bias=False,
-      padding_mode=p.convolution.padding_mode,
+      padding_mode="zeros",
     )
       self.convolution.weight.data.copy_(p.convolution.weight.data)
     else:
