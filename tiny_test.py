@@ -20,7 +20,8 @@ class Blank: pass
 class tiny_PPLCNetV4Encoder():
   def __init__(self, p):
     self.convolution = p.convolution
-    self.blocks = p.blocks
+    self.blocks = []
+    for i in range(len(p.blocks)): self.blocks.append(tiny_PPLCNetV4Block(p.blocks[i]))
   
   def __call__(self, pixel_values: torch.Tensor):
     ret = [] # just guessed this is how it works...test passes
