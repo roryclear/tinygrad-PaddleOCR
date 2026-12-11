@@ -42,7 +42,7 @@ class tiny_PPOCRV6RecHead():
     outputs = self.backbone(pixel_values)
     hidden_state = outputs.feature_maps[-1]
     hidden_state = F.avg_pool2d(hidden_state, (3, 2))
-    return BaseModelOutputWithNoAttention(last_hidden_state=hidden_state, hidden_states=outputs.hidden_states,)
+    return hidden_state
 
 class tiny_PPOCRV6RecForTextRecognition():
   def __init__(self, p):
@@ -51,7 +51,7 @@ class tiny_PPOCRV6RecForTextRecognition():
 
   def __call__(self, pixel_values):
     outputs = self.model(pixel_values)
-    head_outputs = self.head(outputs.last_hidden_state)
+    head_outputs = self.head(outputs)
     if type(head_outputs) == torch.Tensor: return head_outputs # todo?
     return head_outputs.last_hidden_state
   
