@@ -19,7 +19,23 @@ class tiny_PPOCRV6SmallDetHead():
   def __init__(self, p):
     self.conv_down = p.conv_down
     self.conv_up = p.conv_up
-    self.conv_final = p.conv_final
+
+    self.conv_final = torch.nn.ConvTranspose2d(
+      in_channels=p.conv_final.in_channels,
+      out_channels=p.conv_final.out_channels,
+      kernel_size=p.conv_final.kernel_size,
+      stride=p.conv_final.stride,
+      padding=p.conv_final.padding,
+      output_padding=p.conv_final.output_padding,
+      groups=p.conv_final.groups,
+      bias=True,
+      dilation=p.conv_final.dilation,
+      padding_mode=p.conv_final.padding_mode,
+    )
+
+    self.conv_final.weight.data.copy_(p.conv_final.weight.data)
+    self.conv_final.bias.data.copy_(p.conv_final.bias.data)
+    
 
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.conv_down(hidden_states)
