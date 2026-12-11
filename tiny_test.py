@@ -17,8 +17,6 @@ class Blank: pass
 
 # huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
 
-from transformers.modeling_outputs import BackboneOutput
-
 class tiny_PPLCNetV4Backbone():
   def __init__(self, p):
     self.encoder = p.encoder
@@ -26,19 +24,18 @@ class tiny_PPLCNetV4Backbone():
     self.out_features = p.out_features
     self.config = p.config
 
-  def __call__(self, pixel_values: torch.Tensor, **kwargs: Unpack[TransformersKwargs]):
+  def __call__(self, pixel_values: torch.Tensor):
     hidden_states = self.encoder(pixel_values, output_hidden_states=True).hidden_states
     feature_maps = ()
     for i in range(5): feature_maps += (hidden_states[i],)
-    return BackboneOutput(feature_maps=feature_maps, hidden_states=hidden_states)
+    return feature_maps
 
 class tiny_PPOCRV6RecHead():
   def __init__(self, p):
     self.backbone = tiny_PPLCNetV4Backbone(p.backbone)
 
   def __call__(self, pixel_values):
-    outputs = self.backbone(pixel_values)
-    hidden_state = outputs.feature_maps[-1]
+    hidden_state = self.backbone(pixel_values)[-1]
     hidden_state = F.avg_pool2d(hidden_state, (3, 2))
     return hidden_state
 
