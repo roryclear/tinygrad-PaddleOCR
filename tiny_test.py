@@ -17,9 +17,38 @@ class Blank: pass
 
 class tiny_PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, p):
-    self.convolution = p.convolution
+    if isinstance(p.convolution, torch.nn.modules.conv.Conv2d):
+      self.convolution = torch.nn.Conv2d(
+      in_channels=p.convolution.in_channels,
+      out_channels=p.convolution.out_channels,
+      kernel_size=p.convolution.kernel_size,
+      stride=p.convolution.stride,
+      padding=p.convolution.padding,
+      dilation=p.convolution.dilation,
+      groups=p.convolution.groups,
+      bias=False,
+      padding_mode=p.convolution.padding_mode,
+    )
+      self.convolution.weight.data.copy_(p.convolution.weight.data)
+    else:
+      self.convolution = torch.nn.ConvTranspose2d(
+        in_channels=p.convolution.in_channels,
+        out_channels=p.convolution.out_channels,
+        kernel_size=p.convolution.kernel_size,
+        stride=p.convolution.stride,
+        padding=p.convolution.padding,
+        output_padding=p.convolution.output_padding,
+        groups=p.convolution.groups,
+        bias=True,
+        dilation=p.convolution.dilation,
+        padding_mode=p.convolution.padding_mode,
+      )
+      self.convolution.weight.data.copy_(p.convolution.weight.data)
+      self.convolution.bias.data.copy_(p.convolution.bias.data)
+      
     self.norm = p.norm
     self.act_fn = p.act_fn
+    #self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.convolution(hidden_states)
