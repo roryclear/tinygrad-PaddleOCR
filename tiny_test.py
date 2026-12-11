@@ -15,10 +15,23 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class tiny_PPOCRV6SmallDetConvBatchnormLayer():
+  def __init__(self, p):
+    self.convolution = p.convolution
+    self.norm = p.norm
+    self.act_fn = p.act_fn
+
+  def __call__(self, hidden_states: torch.Tensor):
+    hidden_states = self.convolution(hidden_states)
+    hidden_states = self.norm(hidden_states)
+    hidden_states = self.act_fn(hidden_states)
+    return hidden_states
+
+
 class tiny_PPOCRV6SmallDetHead():
   def __init__(self, p):
-    self.conv_down = p.conv_down
-    self.conv_up = p.conv_up
+    self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_down)
+    self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_up)
 
     self.conv_final = torch.nn.ConvTranspose2d(
       in_channels=p.conv_final.in_channels,
