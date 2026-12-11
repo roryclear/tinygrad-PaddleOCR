@@ -94,8 +94,6 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         dilation=(1, 1),
         padding_mode="zeros",
       )
-      self.convolution.weight.data.copy_(p.convolution.weight.data)
-      self.convolution.bias.data.copy_(p.convolution.bias.data)
       
 
     self.norm = torch.nn.BatchNorm2d(
@@ -835,7 +833,9 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data)
 
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data.copy_(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data)
+
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data)
 
   return ocr2
