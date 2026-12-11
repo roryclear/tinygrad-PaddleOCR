@@ -23,7 +23,7 @@ class tiny_PPLCNetV4Encoder():
     if isinstance(p.convolution, transformers.models.pp_lcnet_v4.modeling_pp_lcnet_v4.PPLCNetV4LargeStem):
       self.convolution = tiny_PPLCNetV4LargeStem(p.convolution)
     else:
-      self.convolution = p.convolution
+      self.convolution = tiny_PPLCNetV4SmallStem(p.convolution)
     self.blocks = []
     for i in range(len(p.blocks)): self.blocks.append(tiny_PPLCNetV4Block(p.blocks[i]))
   
@@ -425,6 +425,18 @@ class tiny_PPLCNetV4ConvLayer():
     hidden_state = self.normalization(hidden_state)
     hidden_state = self.activation(hidden_state)
     return hidden_state
+
+class tiny_PPLCNetV4SmallStem():
+  def __init__(self, p):
+    self.conv1 = p.conv1
+    self.conv2 = p.conv2
+    self.act_fn = p.act_fn
+
+  def __call__(self, hidden_states):
+    hidden_states = self.conv1(hidden_states)
+    hidden_states = self.act_fn(hidden_states)
+    hidden_states = self.conv2(hidden_states)
+    return hidden_states
 
 class tiny_PPLCNetV4LargeStem():
   def __init__(self, p):
