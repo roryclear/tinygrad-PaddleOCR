@@ -20,8 +20,6 @@ class Blank: pass
 class tiny_PPLCNetV4Backbone():
   def __init__(self, p):
     self.encoder = p.encoder
-    self.stage_names = p.stage_names
-    self.out_features = p.out_features
 
   def __call__(self, pixel_values: torch.Tensor):
     hidden_states = self.encoder(pixel_values, output_hidden_states=True).hidden_states
