@@ -15,7 +15,17 @@ import torch.nn.functional as F
 
 class Blank: pass
 
+class PPOCRV6RecForTextRecognition():
+  def __init__(self, p):
+    self.model = p.model
+    self.head = p.head
 
+  def __call__(self, pixel_values):
+    outputs = self.model(pixel_values)
+    head_outputs = self.head(outputs.last_hidden_state)
+    if type(head_outputs) == torch.Tensor: return head_outputs # todo?
+    return head_outputs.last_hidden_state
+  
 class tiny_PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, p):
     if isinstance(p.convolution, torch.nn.modules.conv.Conv2d):
@@ -736,7 +746,7 @@ def ocr_inf(input):
   for sub in all_subs:
     img = Image.fromarray(sub)
     pixel_values = image_processor_preprocess(img=img)
-    logits = text_rec_model_forward(ocr.paddlex_pipeline._pipeline.text_rec_model.infer,pixel_values=pixel_values)
+    logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
     res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, logits)
     rec_results.append(res)
   return rec_results
@@ -764,6 +774,9 @@ def load_ocr(size="small"):
   for i in range(4): ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i]))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
+
+  ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
   return ocr, ocr2
 
 ocr, ocr2 = load_ocr("small")
