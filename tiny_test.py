@@ -113,7 +113,6 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
       self.norm.bias.copy_(p.norm.bias)
       self.norm.running_mean.copy_(p.norm.running_mean)
       self.norm.running_var.copy_(p.norm.running_var)
-      self.norm.num_batches_tracked.copy_(p.norm.num_batches_tracked)
     self.norm.train(p.norm.training)
     
     self.act_fn = p.act_fn
@@ -402,7 +401,6 @@ class tiny_PPLCNetV4ConvLayer():
       self.normalization.bias.copy_(p.normalization.bias)
       self.normalization.running_mean.copy_(p.normalization.running_mean)
       self.normalization.running_var.copy_(p.normalization.running_var)
-      self.normalization.num_batches_tracked.copy_(p.normalization.num_batches_tracked)
     self.normalization.train(p.normalization.training)
 
     self.activation = p.activation
