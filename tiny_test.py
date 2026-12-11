@@ -12,7 +12,6 @@ import copy
 
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 import torch.nn.functional as F
-import transformers
 
 class Blank: pass
 
@@ -22,7 +21,7 @@ import pickle
 
 class tiny_PPLCNetV4Encoder():
   def __init__(self, p):
-    if isinstance(p.convolution, transformers.models.pp_lcnet_v4.modeling_pp_lcnet_v4.PPLCNetV4LargeStem):
+    if type(p.convolution).__name__ == "PPLCNetV4LargeStem":
       self.convolution = tiny_PPLCNetV4LargeStem(p.convolution)
     else:
       self.convolution = tiny_PPLCNetV4SmallStem(p.convolution)
