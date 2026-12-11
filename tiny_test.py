@@ -22,7 +22,6 @@ class tiny_PPLCNetV4Backbone():
     self.encoder = p.encoder
     self.stage_names = p.stage_names
     self.out_features = p.out_features
-    self.config = p.config
 
   def __call__(self, pixel_values: torch.Tensor):
     hidden_states = self.encoder(pixel_values, output_hidden_states=True).hidden_states
