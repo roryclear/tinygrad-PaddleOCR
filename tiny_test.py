@@ -84,16 +84,16 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
       self.convolution.weight.data.copy_(p.convolution.weight.data)
     else:
       self.convolution = torch.nn.ConvTranspose2d(
-        in_channels=p.convolution.in_channels,
-        out_channels=p.convolution.out_channels,
-        kernel_size=p.convolution.kernel_size,
-        stride=p.convolution.stride,
-        padding=p.convolution.padding,
-        output_padding=p.convolution.output_padding,
-        groups=p.convolution.groups,
+        in_channels=16,
+        out_channels=16,
+        kernel_size=(2, 2),
+        stride=(2, 2),
+        padding=(0, 0),
+        output_padding=(0, 0),
+        groups=1,
         bias=True,
-        dilation=p.convolution.dilation,
-        padding_mode=p.convolution.padding_mode,
+        dilation=(1, 1),
+        padding_mode="zeros",
       )
       self.convolution.weight.data.copy_(p.convolution.weight.data)
       self.convolution.bias.data.copy_(p.convolution.bias.data)
