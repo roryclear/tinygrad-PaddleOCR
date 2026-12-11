@@ -19,18 +19,17 @@ class Blank: pass
 
 class tiny_PPLCNetV4Encoder():
   def __init__(self, p):
-    self.config = p.config
     self.convolution = p.convolution
     self.blocks = p.blocks
   
   def __call__(self, pixel_values: torch.Tensor):
-      ret = [] # just guessed this is how it works...test passes
-      hidden_state = self.convolution(pixel_values)
+    ret = [] # just guessed this is how it works...test passes
+    hidden_state = self.convolution(pixel_values)
+    ret.append(hidden_state)
+    for block in self.blocks:
+      hidden_state = block(hidden_state)
       ret.append(hidden_state)
-      for block in self.blocks:
-        hidden_state = block(hidden_state)
-        ret.append(hidden_state)
-      return ret
+    return ret
 
 class tiny_PPLCNetV4Backbone():
   def __init__(self, p):
