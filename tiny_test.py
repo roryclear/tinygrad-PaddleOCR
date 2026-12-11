@@ -692,6 +692,12 @@ def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
 
     return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
 
+def text_rec_model_forward(self, pixel_values: torch.Tensor):
+  outputs = self.model(pixel_values)
+  head_outputs = self.head(outputs.last_hidden_state)
+  if type(head_outputs) == torch.Tensor: return head_outputs
+  return head_outputs.last_hidden_state
+       
 
 def ocr_inf(input):
   image = read(input)
@@ -730,8 +736,7 @@ def ocr_inf(input):
   for sub in all_subs:
     img = Image.fromarray(sub)
     pixel_values = image_processor_preprocess(img=img)
-    outputs = ocr.paddlex_pipeline._pipeline.text_rec_model.infer.forward(pixel_values=pixel_values)
-    logits = outputs.last_hidden_state
+    logits = text_rec_model_forward(ocr.paddlex_pipeline._pipeline.text_rec_model.infer,pixel_values=pixel_values)
     res = post_process_text_recognition(ocr.paddlex_pipeline._pipeline.text_rec_model.image_processor, logits)
     rec_results.append(res)
   return rec_results
