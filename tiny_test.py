@@ -257,8 +257,7 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
       self.norm.running_var.copy_(p.norm.running_var)
     self.norm.train(p.norm.training)
     
-    self.act_fn = p.act_fn
-    #self.act_fn = torch.nn.modules.activation.ReLU()
+    self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.convolution(hidden_states)
