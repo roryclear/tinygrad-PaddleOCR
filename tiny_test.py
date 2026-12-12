@@ -61,9 +61,16 @@ class tiny_PPOCRV6RecHead():
 
 class tiny_PPOCRV6TinyRecHead():
   def __init__(self, p):
-    self.act_fn = p.act_fn
-    self.fc1 = p.fc1
-    self.fc2 = p.fc2
+    self.act_fn = torch.nn.Hardswish()
+    self.fc1 = torch.nn.Linear(160, 80, bias=True)
+    self.fc2 = torch.nn.Linear(80, 6906, bias=True)
+
+    with torch.no_grad():
+      self.fc1.weight.copy_(p.fc1.weight)
+      self.fc2.weight.copy_(p.fc2.weight)
+      self.fc1.bias.copy_(p.fc1.bias)
+      self.fc2.bias.copy_(p.fc2.bias)
+
     self.norm1 = p.norm1
     self.norm2 = p.norm2
     self.conv1 = p.conv1
