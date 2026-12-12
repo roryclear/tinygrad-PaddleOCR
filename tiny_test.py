@@ -150,7 +150,16 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
     self.svtr_block = []
     for i in range(len(p.svtr_block)): self.svtr_block.append(p.svtr_block[i])
     
-    self.norm = p.norm
+    self.norm = torch.nn.LayerNorm(
+        normalized_shape=p.norm.normalized_shape, # todo different
+        eps=1e-6,
+        elementwise_affine=True,
+        bias=True
+    )
+
+    with torch.no_grad():
+      self.norm.weight.copy_(p.norm.weight)
+      self.norm.bias.copy_(p.norm.bias)
 
   def __call__(self, hidden_states: torch.Tensor):
     residual = self.conv_block[0](hidden_states)
