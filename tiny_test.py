@@ -65,14 +65,43 @@ class tiny_PPOCRV6TinyRecHead():
     self.fc1 = torch.nn.Linear(160, 80, bias=True)
     self.fc2 = torch.nn.Linear(80, 6906, bias=True)
 
+    self.norm1 = torch.nn.BatchNorm1d(
+      num_features=160,
+      eps=1e-5,
+      momentum=0.1,
+      affine=True,
+      track_running_stats=True
+    )
+
+    self.norm2 = torch.nn.BatchNorm1d(
+      num_features=160,
+      eps=1e-5,
+      momentum=0.1,
+      affine=True,
+      track_running_stats=True
+    )
+
     with torch.no_grad():
+
       self.fc1.weight.copy_(p.fc1.weight)
       self.fc2.weight.copy_(p.fc2.weight)
       self.fc1.bias.copy_(p.fc1.bias)
       self.fc2.bias.copy_(p.fc2.bias)
 
-    self.norm1 = p.norm1
-    self.norm2 = p.norm2
+      self.norm1.weight.copy_(p.norm1.weight)
+      self.norm1.bias.copy_(p.norm1.bias)
+      self.norm1.running_mean.copy_(p.norm1.running_mean)
+      self.norm1.running_var.copy_(p.norm1.running_var)
+      self.norm1.num_batches_tracked.copy_(p.norm1.num_batches_tracked)
+      self.norm1.train(p.norm1.training)
+
+      self.norm2.weight.copy_(p.norm2.weight)
+      self.norm2.bias.copy_(p.norm2.bias)
+      self.norm2.running_mean.copy_(p.norm2.running_mean)
+      self.norm2.running_var.copy_(p.norm2.running_var)
+      self.norm2.num_batches_tracked.copy_(p.norm2.num_batches_tracked)
+      self.norm2.train(p.norm2.training)
+
     self.conv1 = p.conv1
     self.conv2 = p.conv2
 
