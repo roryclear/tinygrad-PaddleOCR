@@ -481,7 +481,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       self.token_conv.weight.data.copy_(p.token_conv.weight.data)
       self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
-      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu)
+      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=p.token_conv.convolution.in_channels)
     if tok_sq:
       self.token_squeeze_excitation = None
     else:
@@ -513,9 +513,9 @@ class tiny_PPLCNetV4Block():
     return hidden_states
 
 class tiny_PPLCNetV4ConvLayer():
-  def __init__(self, p, ReLU=True):
+  def __init__(self, p, ReLU=True, conv_in_channels=32):
     self.convolution = torch.nn.Conv2d(
-        in_channels=p.convolution.in_channels,
+        in_channels=conv_in_channels,
         out_channels=p.convolution.out_channels,
         kernel_size=p.convolution.kernel_size,
         stride=p.convolution.stride,
@@ -555,8 +555,8 @@ class tiny_PPLCNetV4ConvLayer():
 
 class tiny_PPLCNetV4SmallStem():
   def __init__(self, p):
-    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False)
-    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False)
+    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False, conv_in_channels=3)
+    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False, conv_in_channels=24)
     self.act_fn = torch.nn.GELU()
 
   def __call__(self, hidden_states):
@@ -567,9 +567,9 @@ class tiny_PPLCNetV4SmallStem():
 
 class tiny_PPLCNetV4LargeStem():
   def __init__(self, p):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True)
-    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True)
-    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True)
+    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3)
+    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels)
+    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels)
 
     self.pool = torch.nn.MaxPool2d(
       kernel_size=p.pool.kernel_size,
@@ -580,8 +580,8 @@ class tiny_PPLCNetV4LargeStem():
       ceil_mode=p.pool.ceil_mode,
     )
     
-    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True)
-    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True)
+    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True, conv_in_channels=p.stem3.convolution.in_channels)
+    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True, conv_in_channels=p.stem4.convolution.in_channels)
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
