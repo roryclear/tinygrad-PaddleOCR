@@ -571,14 +571,7 @@ class tiny_PPLCNetV4LargeStem():
     self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels)
     self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels)
 
-    self.pool = torch.nn.MaxPool2d(
-      kernel_size=p.pool.kernel_size,
-      stride=p.pool.stride,
-      padding=p.pool.padding,
-      dilation=p.pool.dilation,
-      return_indices=p.pool.return_indices,
-      ceil_mode=p.pool.ceil_mode,
-    )
+    self.pool = torch.nn.MaxPool2d(kernel_size=2, stride=1, padding=0, dilation=1, return_indices=False, ceil_mode=True)
     
     self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True, conv_in_channels=p.stem3.convolution.in_channels)
     self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True, conv_in_channels=p.stem4.convolution.in_channels)
