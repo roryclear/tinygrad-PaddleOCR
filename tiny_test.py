@@ -142,14 +142,39 @@ class tiny_PPOCRV6TinyRecHead():
     hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
     return hidden_states
 
+class tiny_PPOCRV6SmallRecEncoderWithSVTR():
+  def __init__(self, p):
+    self.conv_block = p.conv_block
+    self.svtr_block = p.svtr_block
+    self.norm = p.norm
+
+  def __call__(self, hidden_states: torch.Tensor):
+    residual = self.conv_block[0](hidden_states)
+
+    hidden_states = self.conv_block[1](hidden_states)
+    hidden_states = hidden_states + self.conv_block[2](hidden_states)
+
+    batch_size, channels, height, width = hidden_states.shape
+    hidden_states = hidden_states.flatten(2).transpose(1, 2)
+    for block in self.svtr_block: hidden_states = block(hidden_states)
+
+    hidden_states = self.norm(hidden_states)
+    hidden_states = hidden_states.view(batch_size, height, width, channels).permute(0, 3, 1, 2)
+    hidden_states = hidden_states + residual
+    hidden_states = hidden_states.squeeze(2).transpose(1, 2)
+
+    return hidden_states
+
+
+
 class tiny_PPOCRV6SmallRecHead():
   def __init__(self, p):
-    self.encoder = p.encoder
+    self.encoder = tiny_PPOCRV6SmallRecEncoderWithSVTR(p.encoder)
     self.head = p.head
 
   def __call__(self, hidden_states: torch.Tensor):
     outputs = self.encoder(hidden_states)
-    hidden_states = self.head(outputs.last_hidden_state)
+    hidden_states = self.head(outputs)
     hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
     return hidden_states
 
