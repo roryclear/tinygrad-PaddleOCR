@@ -59,10 +59,27 @@ class tiny_PPOCRV6RecHead():
     hidden_state = F.avg_pool2d(hidden_state, (3, 2))
     return hidden_state
 
+from transformers.modeling_outputs import BaseModelOutputWithNoAttention
+
+class tiny_PPOCRV6SmallRecHead():
+  def __init__(self, p):
+    self.encoder = p.encoder
+    self.head = p.head
+
+  def __call__(self, hidden_states: torch.Tensor):
+    outputs = self.encoder(hidden_states)
+    hidden_states = self.head(outputs.last_hidden_state)
+    hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
+    return BaseModelOutputWithNoAttention(last_hidden_state=hidden_states, hidden_states=outputs.hidden_states)
+  
+
 class tiny_PPOCRV6RecForTextRecognition():
   def __init__(self, p):
     self.model = tiny_PPOCRV6RecHead(p.model)
-    self.head = p.head
+    if type(p.head).__name__ == "PPOCRV6SmallRecHead":
+      self.head = tiny_PPOCRV6SmallRecHead(p.head)
+    else:
+      self.head = p.head
 
   def __call__(self, pixel_values):
     outputs = self.model(pixel_values)
