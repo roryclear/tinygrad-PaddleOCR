@@ -149,7 +149,7 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
 
     self.svtr_block = []
     for i in range(len(p.svtr_block)): self.svtr_block.append(p.svtr_block[i])
-    
+
     self.norm = torch.nn.LayerNorm(
         normalized_shape=p.norm.normalized_shape, # todo different
         eps=1e-6,
@@ -551,9 +551,9 @@ class tiny_PPLCNetV4ConvLayer():
 
 class tiny_PPLCNetV4SmallStem():
   def __init__(self, p):
-    self.conv1 = p.conv1
-    self.conv2 = p.conv2
-    self.act_fn = p.act_fn
+    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False)
+    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False)
+    self.act_fn = torch.nn.GELU()
 
   def __call__(self, hidden_states):
     hidden_states = self.conv1(hidden_states)
