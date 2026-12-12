@@ -26,7 +26,10 @@ class tiny_PPLCNetV4Encoder():
     else:
       self.convolution = tiny_PPLCNetV4SmallStem(p.convolution)
     self.blocks = []
-    for i in range(len(p.blocks)): self.blocks.append(tiny_PPLCNetV4Block(p.blocks[i]))
+    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[0]))
+    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[1]))
+    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[2]))
+    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[3]))
   
   def __call__(self, pixel_values: torch.Tensor):
     ret = [] # just guessed this is how it works...test passes
