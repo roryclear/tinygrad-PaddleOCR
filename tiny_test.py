@@ -490,7 +490,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
 
     self.channel_conv1 = p.channel_conv1
     self.channel_conv2 = p.channel_conv2
-    self.channel_act_fn = p.channel_act_fn
+    self.channel_act_fn = torch.nn.GELU()
     self.has_residual = has_residual
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
