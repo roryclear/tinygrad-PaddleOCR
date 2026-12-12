@@ -464,7 +464,7 @@ class tiny_PPLCNetV4Block():
   def __init__(self, p):
     self.blocks = []
     for i in range(len(p.blocks)):
-      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=type(p.blocks[i].token_conv) == torch.nn.Conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=isinstance(getattr(p.blocks[i].token_conv, "activation", None), torch.nn.ReLU)))
+      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=type(p.blocks[i].token_conv) == torch.nn.Conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False))
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
@@ -525,9 +525,9 @@ class tiny_PPLCNetV4SmallStem():
 
 class tiny_PPLCNetV4LargeStem():
   def __init__(self, p):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=isinstance(p.stem1.activation, torch.nn.ReLU))
-    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=isinstance(p.stem2a.activation, torch.nn.ReLU))
-    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=isinstance(p.stem2b.activation, torch.nn.ReLU))
+    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True)
+    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True)
+    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True)
 
     self.pool = torch.nn.MaxPool2d(
       kernel_size=p.pool.kernel_size,
@@ -538,8 +538,8 @@ class tiny_PPLCNetV4LargeStem():
       ceil_mode=p.pool.ceil_mode,
     )
     
-    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=isinstance(p.stem3.activation, torch.nn.ReLU))
-    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=isinstance(p.stem4.activation, torch.nn.ReLU))
+    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True)
+    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True)
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
