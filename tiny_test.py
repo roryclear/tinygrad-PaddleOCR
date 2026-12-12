@@ -183,7 +183,12 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
 class tiny_PPOCRV6SmallRecHead():
   def __init__(self, p):
     self.encoder = tiny_PPOCRV6SmallRecEncoderWithSVTR(p.encoder)
-    self.head = p.head
+    # todo in_features
+    self.head = torch.nn.Linear(in_features=p.head.in_features, out_features=18710, bias=True)
+
+    with torch.no_grad():
+      self.head.weight.copy_(p.head.weight)
+      self.head.bias.copy_(p.head.bias)
 
   def __call__(self, hidden_states: torch.Tensor):
     outputs = self.encoder(hidden_states)
