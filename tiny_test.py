@@ -81,6 +81,30 @@ class tiny_PPOCRV6TinyRecHead():
       track_running_stats=True
     )
 
+    self.conv1 = torch.nn.Conv1d(
+      in_channels=160,
+      out_channels=160,
+      kernel_size=(5,),
+      stride=(1,),
+      padding=(2,),
+      dilation=(1,),
+      groups=160,
+      bias=False,
+      padding_mode="zeros"
+    )
+
+    self.conv2 = torch.nn.Conv1d(
+      in_channels=160,
+      out_channels=160,
+      kernel_size=(1,),
+      stride=(1,),
+      padding=(0,),
+      dilation=(1,),
+      groups=1,
+      bias=False,
+      padding_mode="zeros"
+    )
+
     with torch.no_grad():
 
       self.fc1.weight.copy_(p.fc1.weight)
@@ -102,8 +126,11 @@ class tiny_PPOCRV6TinyRecHead():
       self.norm2.num_batches_tracked.copy_(p.norm2.num_batches_tracked)
       self.norm2.train(p.norm2.training)
 
-    self.conv1 = p.conv1
-    self.conv2 = p.conv2
+      self.conv1.weight.copy_(p.conv1.weight)
+      self.conv2.weight.copy_(p.conv2.weight)
+
+      self.conv1.train(p.conv1.training)
+      self.conv2.train(p.conv2.training)
 
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = hidden_states.squeeze(2)
