@@ -144,8 +144,12 @@ class tiny_PPOCRV6TinyRecHead():
 
 class tiny_PPOCRV6SmallRecEncoderWithSVTR():
   def __init__(self, p):
-    self.conv_block = p.conv_block
-    self.svtr_block = p.svtr_block
+    self.conv_block = []
+    for i in range(len(p.conv_block)): self.conv_block.append(p.conv_block[i])
+
+    self.svtr_block = []
+    for i in range(len(p.svtr_block)): self.svtr_block.append(p.svtr_block[i])
+    
     self.norm = p.norm
 
   def __call__(self, hidden_states: torch.Tensor):
