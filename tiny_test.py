@@ -503,13 +503,14 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     return hidden_states
 
 class tiny_PPLCNetV4Block():
-  def __init__(self, p):
-    self.blocks = []
-    for i in range(len(p.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(p.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = p.blocks[i].token_conv.convolution.in_channels
-      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=p.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
+  def __init__(self, p=None, init=True):
+    if init:
+      self.blocks = []
+      for i in range(len(p.blocks)):
+        token_conv_in_channels = None
+        conv2d = type(p.blocks[i].token_conv) == torch.nn.Conv2d
+        if not conv2d: token_conv_in_channels = p.blocks[i].token_conv.convolution.in_channels
+        self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=p.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
@@ -955,7 +956,16 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
 
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0], init=False))
+
+  p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks = []
+
+
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
+
+
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1]))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2]))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3]))
