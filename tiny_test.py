@@ -465,7 +465,7 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
     return hidden_state
 
 class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
-  def __init__(self, p, conv2d=False, tok_sq=False, ReLu=False, has_residual=False):
+  def __init__(self, p, conv2d=False, tok_sq=False, ReLu=False, has_residual=False, token_conv_in_channels=None):
     if conv2d:
       self.token_conv = torch.nn.Conv2d(
         in_channels=p.token_conv.in_channels,
@@ -481,7 +481,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       self.token_conv.weight.data.copy_(p.token_conv.weight.data)
       self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
-      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=p.token_conv.convolution.in_channels)
+      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=token_conv_in_channels or p.token_conv.convolution.in_channels)
     if tok_sq:
       self.token_squeeze_excitation = None
     else:
@@ -506,7 +506,10 @@ class tiny_PPLCNetV4Block():
   def __init__(self, p):
     self.blocks = []
     for i in range(len(p.blocks)):
-      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=type(p.blocks[i].token_conv) == torch.nn.Conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=p.blocks[i].has_residual))
+      token_conv_in_channels = None
+      conv2d = type(p.blocks[i].token_conv) == torch.nn.Conv2d
+      if not conv2d: token_conv_in_channels = p.blocks[i].token_conv.convolution.in_channels
+      self.blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=p.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
