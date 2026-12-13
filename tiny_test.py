@@ -985,12 +985,9 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1], init=False))
   p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3]
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks = []
-  for i in range(len(p.blocks)):
-    token_conv_in_channels = None
-    conv2d = type(p.blocks[i].token_conv) == torch.nn.Conv2d
-    if not conv2d: token_conv_in_channels = p.blocks[i].token_conv.convolution.in_channels
-    ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[i], conv2d=conv2d, tok_sq=isinstance(p.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=p.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=False, tok_sq=True, ReLu=False, has_residual=False, token_conv_in_channels=64))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[2], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
 
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
