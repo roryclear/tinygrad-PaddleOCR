@@ -487,8 +487,8 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     else:
       self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(p.token_squeeze_excitation)
 
-    self.channel_conv1 = p.channel_conv1
-    self.channel_conv2 = p.channel_conv2
+    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(p.channel_conv1, ReLU=False, conv_in_channels=p.channel_conv1.convolution.in_channels)
+    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(p.channel_conv2, ReLU=False, conv_in_channels=p.channel_conv2.convolution.in_channels)
     self.channel_act_fn = torch.nn.GELU()
     self.has_residual = has_residual
 
