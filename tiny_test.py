@@ -26,7 +26,12 @@ class tiny_PPLCNetV4Encoder():
     else:
       self.convolution = tiny_PPLCNetV4SmallStem(p.convolution)
     self.blocks = []
-    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[0]))
+    
+    self.blocks.append(tiny_PPLCNetV4Block(p.blocks[0], init=False))
+    self.blocks[0].blocks = []
+    px = p.blocks[0]
+    self.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
+
     self.blocks.append(tiny_PPLCNetV4Block(p.blocks[1]))
     self.blocks.append(tiny_PPLCNetV4Block(p.blocks[2]))
     self.blocks.append(tiny_PPLCNetV4Block(p.blocks[3]))
