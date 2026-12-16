@@ -1,5 +1,4 @@
 from paddleocr import PaddleOCR
-from typing import Union, Optional
 from collections import UserDict
 import numpy as np
 import inspect
@@ -10,6 +9,7 @@ from functools import partial
 import math
 import copy
 
+# f9df7d6425d7e54db702c5d58c30857b9f20de76 slopcopy
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 import torch.nn.functional as F
 
@@ -17,11 +17,141 @@ class Blank: pass
 
 import pickle
 
+
+def copy_weights(dst, src):
+  """Copy all parameters and buffers from the paddle model into the tiny model.
+
+  The tiny model mirrors the paddle module tree, so a source module path can be
+  resolved against the destination.  Only weights/state are copied here; all
+  shapes and other configuration are hardcoded in the tiny model.
+  """
+  def resolve(obj, path):
+    for part in path.split("."):
+      if isinstance(obj, (list, tuple, torch.nn.ModuleList)):
+        obj = obj[int(part)]
+      else:
+        obj = getattr(obj, part)
+    return obj
+
+  for path, src_module in src.named_modules():
+    try:
+      dst_module = dst if path == "" else resolve(dst, path)
+    except (AttributeError, IndexError, KeyError):
+      if any(True for _ in src_module.parameters(recurse=False)) or any(True for _ in src_module.buffers(recurse=False)):
+        raise RuntimeError(f"tiny model is missing module {path!r}")
+      continue
+
+    if isinstance(dst_module, torch.nn.Module):
+      dst_params = dict(dst_module.named_parameters(recurse=False))
+      for name, src_param in src_module.named_parameters(recurse=False):
+        dst_params[name].data.copy_(src_param.data)
+
+      dst_buffers = dict(dst_module.named_buffers(recurse=False))
+      for name, src_buffer in src_module.named_buffers(recurse=False):
+        dst_buffers[name].data.copy_(src_buffer.data)
+
+      dst_module.train(src_module.training)
+
+
+# PPLCNetV4 block configs.  Each layer is
+# (in_channels, out_channels, token_stride, use_token_squeeze_excitation, has_residual)
+REC_BLOCKS = {
+  "tiny": [
+    [(48, 48, 1, True, True)],
+    [(48, 48, 1, False, True)],
+    [
+      (48, 96, (2, 1), False, False),
+      (96, 96, 1, True, True),
+      (96, 96, 1, False, True),
+    ],
+    [
+      (96, 160, (2, 1), False, False),
+      (160, 160, 1, True, True),
+      (160, 160, 1, False, True),
+      (160, 160, 1, False, True),
+    ],
+  ],
+  "small": [
+    [(96, 96, 1, True, True)],
+    [(96, 96, 1, False, True), (96, 96, 1, False, True)],
+    [
+      (96, 192, (2, 1), False, False),
+      (192, 192, 1, True, True),
+      (192, 192, 1, False, True),
+      (192, 192, 1, True, True),
+      (192, 192, 1, False, True),
+      (192, 192, 1, True, True),
+      (192, 192, 1, False, True),
+    ],
+    [
+      (192, 384, (2, 1), False, False),
+      (384, 384, 1, True, True),
+      (384, 384, 1, False, True),
+    ],
+  ],
+  "medium": [
+    [(128, 128, 1, True, True)],
+    [
+      (128, 256, 1, False, False),
+      (256, 256, 1, False, True),
+      (256, 256, 1, True, True),
+    ],
+    [
+      (256, 512, (2, 1), False, False),
+      (512, 512, 1, True, True),
+      (512, 512, 1, False, True),
+      (512, 512, 1, True, True),
+      (512, 512, 1, False, True),
+      (512, 512, 1, True, True),
+      (512, 512, 1, False, True),
+    ],
+    [
+      (512, 768, (2, 1), False, False),
+      (768, 768, 1, True, True),
+      (768, 768, 1, False, True),
+    ],
+  ],
+}
+
+DET_BLOCKS = [
+  [(32, 32, 1, True, True), (32, 32, 1, False, True)],
+  [
+    (32, 48, (2, 2), False, False),
+    (48, 48, 1, True, True),
+    (48, 48, 1, False, True),
+  ],
+  [
+    (48, 64, (2, 2), False, False),
+    (64, 64, 1, True, True),
+    (64, 64, 1, False, True),
+    (64, 64, 1, True, True),
+    (64, 64, 1, False, True),
+  ],
+  [
+    (64, 160, (2, 2), False, False),
+    (160, 160, 1, True, True),
+    (160, 160, 1, False, True),
+  ],
+]
+
+
+def make_pplcnetv4_blocks(block_configs):
+  return [
+    tiny_PPLCNetV4Block([
+      tiny_PPLCNetV4DepthwiseSeparableConvLayer(*layer)
+      for layer in layers
+    ])
+    for layers in block_configs
+  ]
+
+
 # huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
 
 class tiny_PPLCNetV4Encoder():
-  def __init__(self): pass
-  
+  def __init__(self, convolution, blocks):
+    self.convolution = convolution
+    self.blocks = blocks
+
   def __call__(self, pixel_values: torch.Tensor):
     ret = [] # just guessed this is how it works...test passes
     hidden_state = self.convolution(pixel_values)
@@ -32,8 +162,8 @@ class tiny_PPLCNetV4Encoder():
     return ret
 
 class tiny_PPLCNetV4Backbone():
-  def __init__(self):
-    self.encoder = tiny_PPLCNetV4Encoder()
+  def __init__(self, encoder):
+    self.encoder = encoder
 
 
   def __call__(self, pixel_values: torch.Tensor):
@@ -43,8 +173,8 @@ class tiny_PPLCNetV4Backbone():
     return feature_maps
 
 class tiny_PPOCRV6RecHead():
-  def __init__(self, p):
-    self.backbone = tiny_PPLCNetV4Backbone()
+  def __init__(self, backbone):
+    self.backbone = backbone
 
   def __call__(self, pixel_values):
     hidden_state = self.backbone(pixel_values)[-1]
@@ -52,7 +182,7 @@ class tiny_PPOCRV6RecHead():
     return hidden_state
 
 class tiny_PPOCRV6TinyRecHead():
-  def __init__(self, p):
+  def __init__(self):
     self.act_fn = torch.nn.Hardswish()
     self.fc1 = torch.nn.Linear(160, 80, bias=True)
     self.fc2 = torch.nn.Linear(80, 6906, bias=True)
@@ -97,33 +227,6 @@ class tiny_PPOCRV6TinyRecHead():
       padding_mode="zeros"
     )
 
-    with torch.no_grad():
-
-      self.fc1.weight.copy_(p.fc1.weight)
-      self.fc2.weight.copy_(p.fc2.weight)
-      self.fc1.bias.copy_(p.fc1.bias)
-      self.fc2.bias.copy_(p.fc2.bias)
-
-      self.norm1.weight.copy_(p.norm1.weight)
-      self.norm1.bias.copy_(p.norm1.bias)
-      self.norm1.running_mean.copy_(p.norm1.running_mean)
-      self.norm1.running_var.copy_(p.norm1.running_var)
-      self.norm1.num_batches_tracked.copy_(p.norm1.num_batches_tracked)
-      self.norm1.train(p.norm1.training)
-
-      self.norm2.weight.copy_(p.norm2.weight)
-      self.norm2.bias.copy_(p.norm2.bias)
-      self.norm2.running_mean.copy_(p.norm2.running_mean)
-      self.norm2.running_var.copy_(p.norm2.running_var)
-      self.norm2.num_batches_tracked.copy_(p.norm2.num_batches_tracked)
-      self.norm2.train(p.norm2.training)
-
-      self.conv1.weight.copy_(p.conv1.weight)
-      self.conv2.weight.copy_(p.conv2.weight)
-
-      self.conv1.train(p.conv1.training)
-      self.conv2.train(p.conv2.training)
-
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = hidden_states.squeeze(2)
     hidden_states = self.act_fn(self.norm1(self.conv1(hidden_states)))
@@ -134,24 +237,113 @@ class tiny_PPOCRV6TinyRecHead():
     hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
     return hidden_states
 
-class tiny_PPOCRV6SmallRecEncoderWithSVTR():
-  def __init__(self, p):
-    self.conv_block = []
-    for i in range(len(p.conv_block)): self.conv_block.append(p.conv_block[i])
+class tiny_PPOCRV6SmallRecConvLayer():
+  def __init__(self, in_channels, out_channels, kernel_size=(3, 3), groups=1):
+    self.convolution = torch.nn.Conv2d(
+      in_channels=in_channels,
+      out_channels=out_channels,
+      kernel_size=kernel_size,
+      stride=(1, 1),
+      padding=(kernel_size[0] // 2, kernel_size[1] // 2),
+      dilation=(1, 1),
+      groups=groups,
+      bias=False,
+      padding_mode="zeros",
+    )
+    self.normalization = torch.nn.BatchNorm2d(
+      num_features=out_channels,
+      eps=1e-5,
+      momentum=0.1,
+      affine=True,
+      track_running_stats=True,
+    )
+    self.activation = torch.nn.SiLU()
 
-    self.svtr_block = []
-    for i in range(len(p.svtr_block)): self.svtr_block.append(p.svtr_block[i])
+  def __call__(self, hidden_states):
+    hidden_states = self.convolution(hidden_states)
+    hidden_states = self.normalization(hidden_states)
+    hidden_states = self.activation(hidden_states)
+    return hidden_states
+
+
+class tiny_PPOCRV6SmallRecAttention():
+  def __init__(self, embed_dim, num_heads):
+    self.num_heads = num_heads
+    self.head_dim = embed_dim // num_heads
+    self.scale = self.head_dim ** -0.5
+    self.qkv = torch.nn.Linear(embed_dim, 3 * embed_dim, bias=True)
+    self.projection = torch.nn.Linear(embed_dim, embed_dim, bias=True)
+
+  def __call__(self, hidden_states):
+    bsz, tgt_len, embed_dim = hidden_states.size()
+    mixed_qkv = self.qkv(hidden_states)
+    mixed_qkv = mixed_qkv.reshape(bsz, tgt_len, 3, self.num_heads, embed_dim // self.num_heads).permute(2, 0, 3, 1, 4)
+    query_states, key_states, value_states = mixed_qkv[0], mixed_qkv[1], mixed_qkv[2]
+
+    attn_weights = torch.matmul(query_states, key_states.transpose(-1, -2)) * self.scale
+    attn_weights = F.softmax(attn_weights, dim=-1)
+    attn_output = torch.matmul(attn_weights, value_states)
+    attn_output = attn_output.transpose(1, 2).contiguous()
+    attn_output = attn_output.reshape(bsz, tgt_len, -1).contiguous()
+    attn_output = self.projection(attn_output)
+    return attn_output
+
+
+class tiny_PPOCRV6SmallRecMLP():
+  def __init__(self, in_features, hidden_features):
+    self.fc1 = torch.nn.Linear(in_features, hidden_features, bias=True)
+    self.activation = torch.nn.SiLU()
+    self.fc2 = torch.nn.Linear(hidden_features, in_features, bias=True)
+    self.drop = torch.nn.Dropout(p=0.0)
+
+  def __call__(self, hidden_state):
+    hidden_state = self.fc1(hidden_state)
+    hidden_state = self.activation(hidden_state)
+    hidden_state = self.drop(hidden_state)
+    hidden_state = self.fc2(hidden_state)
+    hidden_state = self.drop(hidden_state)
+    return hidden_state
+
+
+class tiny_PPOCRV6SmallRecBlock():
+  def __init__(self, embed_dim, num_heads, mlp_ratio):
+    self.self_attn = tiny_PPOCRV6SmallRecAttention(embed_dim, num_heads)
+    self.layer_norm1 = torch.nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True, bias=True)
+    self.mlp = tiny_PPOCRV6SmallRecMLP(embed_dim, int(embed_dim * mlp_ratio))
+    self.layer_norm2 = torch.nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True, bias=True)
+
+  def __call__(self, hidden_states):
+    residual = hidden_states
+    hidden_states = self.layer_norm1(hidden_states)
+    hidden_states = self.self_attn(hidden_states)
+    hidden_states = residual + hidden_states
+
+    residual = hidden_states
+    hidden_states = self.layer_norm2(hidden_states)
+    hidden_states = self.mlp(hidden_states)
+    hidden_states = residual + hidden_states
+    return hidden_states
+
+
+class tiny_PPOCRV6SmallRecEncoderWithSVTR():
+  def __init__(self, in_channels, hidden_size, num_heads, mlp_ratio, depth, conv_kernel_size, layer_norm_eps):
+    self.conv_block = [
+      tiny_PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
+      tiny_PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
+      tiny_PPOCRV6SmallRecConvLayer(hidden_size, hidden_size, kernel_size=conv_kernel_size, groups=hidden_size),
+    ]
+
+    self.svtr_block = [
+      tiny_PPOCRV6SmallRecBlock(hidden_size, num_heads, mlp_ratio)
+      for _ in range(depth)
+    ]
 
     self.norm = torch.nn.LayerNorm(
-        normalized_shape=p.norm.normalized_shape, # todo different
-        eps=1e-6,
+        normalized_shape=hidden_size,
+        eps=layer_norm_eps,
         elementwise_affine=True,
         bias=True
     )
-
-    with torch.no_grad():
-      self.norm.weight.copy_(p.norm.weight)
-      self.norm.bias.copy_(p.norm.bias)
 
   def __call__(self, hidden_states: torch.Tensor):
     residual = self.conv_block[0](hidden_states)
@@ -173,14 +365,17 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
 
 
 class tiny_PPOCRV6SmallRecHead():
-  def __init__(self, p):
-    self.encoder = tiny_PPOCRV6SmallRecEncoderWithSVTR(p.encoder)
-    # todo in_features
-    self.head = torch.nn.Linear(in_features=p.head.in_features, out_features=18710, bias=True)
-
-    with torch.no_grad():
-      self.head.weight.copy_(p.head.weight)
-      self.head.bias.copy_(p.head.bias)
+  def __init__(self, in_channels, hidden_size, num_heads, mlp_ratio, depth, out_features, conv_kernel_size, layer_norm_eps):
+    self.encoder = tiny_PPOCRV6SmallRecEncoderWithSVTR(
+      in_channels=in_channels,
+      hidden_size=hidden_size,
+      num_heads=num_heads,
+      mlp_ratio=mlp_ratio,
+      depth=depth,
+      conv_kernel_size=conv_kernel_size,
+      layer_norm_eps=layer_norm_eps,
+    )
+    self.head = torch.nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
 
   def __call__(self, hidden_states: torch.Tensor):
     outputs = self.encoder(hidden_states)
@@ -189,50 +384,30 @@ class tiny_PPOCRV6SmallRecHead():
     return hidden_states
 
 class tiny_PPOCRV6RecForTextRecognition():
-  def __init__(self, p, size=None):
-    self.model = tiny_PPOCRV6RecHead(p.model)
-
-    if type(p.model.backbone.encoder.convolution).__name__ == "PPLCNetV4LargeStem":
-      self.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p.model.backbone.encoder.convolution, stem1_out_ch=48 if size == "small" else 64)
+  def __init__(self, size="small"):
+    if size == "tiny":
+      stem = tiny_PPLCNetV4SmallStem()
+      head = tiny_PPOCRV6TinyRecHead()
     else:
-      self.model.backbone.encoder.convolution = tiny_PPLCNetV4SmallStem(p.model.backbone.encoder.convolution)
+      stem1_out_ch = 48 if size == "small" else 64
+      stem = tiny_PPLCNetV4LargeStem(stem1_out_ch=stem1_out_ch)
+      hidden_size = 120 if size == "small" else 192
+      in_channels = 384 if size == "small" else 768
+      mlp_ratio = 2.0 if size == "small" else 4.0
+      head = tiny_PPOCRV6SmallRecHead(
+        in_channels=in_channels,
+        hidden_size=hidden_size,
+        num_heads=8,
+        mlp_ratio=mlp_ratio,
+        depth=2,
+        out_features=18710,
+        conv_kernel_size=(1, 7),
+        layer_norm_eps=1e-6,
+      )
 
-    self.model.backbone.encoder.blocks = []
-    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.model.backbone.encoder.blocks[0].blocks = []
-    px = p.model.backbone.encoder.blocks[0]
-    self.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
-
-
-    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.model.backbone.encoder.blocks[1].blocks = []
-    px = p.model.backbone.encoder.blocks[1]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.model.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.model.backbone.encoder.blocks[2].blocks = []
-    px = p.model.backbone.encoder.blocks[2]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.model.backbone.encoder.blocks[3].blocks = []
-    px = p.model.backbone.encoder.blocks[3]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-
-    self.head = tiny_PPOCRV6TinyRecHead(p.head) if size == "tiny" else tiny_PPOCRV6SmallRecHead(p.head)
+    blocks = make_pplcnetv4_blocks(REC_BLOCKS[size])
+    self.model = tiny_PPOCRV6RecHead(tiny_PPLCNetV4Backbone(tiny_PPLCNetV4Encoder(stem, blocks)))
+    self.head = head
 
   def __call__(self, pixel_values):
     outputs = self.model(pixel_values)
@@ -240,8 +415,8 @@ class tiny_PPOCRV6RecForTextRecognition():
     return head_outputs
   
 class tiny_PPOCRV6SmallDetConvBatchnormLayer():
-  def __init__(self, p):
-    if isinstance(p.convolution, torch.nn.modules.conv.Conv2d):
+  def __init__(self, transposed=False):
+    if not transposed:
       self.convolution = torch.nn.Conv2d(
       in_channels=64,
       out_channels=16,
@@ -266,27 +441,16 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         dilation=(1, 1),
         padding_mode="zeros",
       )
-      
 
     self.norm = torch.nn.BatchNorm2d(
-      num_features=p.norm.num_features,
-      eps=p.norm.eps,
-      momentum=p.norm.momentum,
-      affine=p.norm.affine,
-      bias=p.norm.bias is not None,
-      track_running_stats=p.norm.track_running_stats,
-      device=p.norm.running_mean.device,
-      dtype=p.norm.running_mean.dtype,
+      num_features=16,
+      eps=1e-5,
+      momentum=0.1,
+      affine=True,
+      bias=True,
+      track_running_stats=True,
     )
 
-    # todo...
-    with torch.no_grad():
-      self.norm.weight.copy_(p.norm.weight)
-      self.norm.bias.copy_(p.norm.bias)
-      self.norm.running_mean.copy_(p.norm.running_mean)
-      self.norm.running_var.copy_(p.norm.running_var)
-    self.norm.train(p.norm.training)
-    
     self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states: torch.Tensor):
@@ -297,9 +461,9 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
 
 
 class tiny_PPOCRV6SmallDetHead():
-  def __init__(self, p):
-    self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_down)
-    self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(p.conv_up)
+  def __init__(self):
+    self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
+    self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
     self.conv_final = torch.nn.ConvTranspose2d(
       in_channels=16,
       out_channels=1,
@@ -322,34 +486,31 @@ class tiny_PPOCRV6SmallDetHead():
 
 
 class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
-  def __init__(self, p):
+  def __init__(self):
     self.depthwise_convolution = torch.nn.Conv2d(
-      in_channels=p.depthwise_convolution.in_channels,
-      out_channels=p.depthwise_convolution.out_channels,
-      kernel_size=p.depthwise_convolution.kernel_size,
-      stride=p.depthwise_convolution.stride,
-      padding=p.depthwise_convolution.padding,
-      dilation=p.depthwise_convolution.dilation,
-      groups=p.depthwise_convolution.groups,
+      in_channels=64,
+      out_channels=64,
+      kernel_size=(5, 5),
+      stride=(1, 1),
+      padding=(2, 2),
+      dilation=(1, 1),
+      groups=64,
       bias=True,
-      padding_mode=p.depthwise_convolution.padding_mode,
+      padding_mode="zeros",
     )
-    self.depthwise_convolution.weight.data.copy_(p.depthwise_convolution.weight.data)
-    self.depthwise_convolution.bias.data.copy_(p.depthwise_convolution.bias.data)
 
     self.pointwise_convolution = torch.nn.Conv2d(
-      in_channels=p.pointwise_convolution.in_channels,
-      out_channels=p.pointwise_convolution.out_channels,
-      kernel_size=p.pointwise_convolution.kernel_size,
-      stride=p.pointwise_convolution.stride,
-      padding=p.pointwise_convolution.padding,
-      dilation=p.pointwise_convolution.dilation,
-      groups=p.pointwise_convolution.groups,
+      in_channels=64,
+      out_channels=16,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      dilation=(1, 1),
+      groups=1,
       bias=False,
-      padding_mode=p.pointwise_convolution.padding_mode,
+      padding_mode="zeros",
     )
-    self.pointwise_convolution.weight.data.copy_(p.pointwise_convolution.weight.data)
-    self.squeeze_excitation_module = tiny_PPOCRV6SmallDetSqueezeExcitationModule(p.squeeze_excitation_module)
+    self.squeeze_excitation_module = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=16, reduced=4)
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
     hidden_states = self.depthwise_convolution(hidden_states)
@@ -358,36 +519,32 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
     return hidden_states
 
 class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
-  def __init__(self, p):
+  def __init__(self, channels, reduced):
     self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
 
     self.conv1 = torch.nn.Conv2d(
-      in_channels=p.conv1.in_channels,
-      out_channels=p.conv1.out_channels,
-      kernel_size=p.conv1.kernel_size,
-      stride=p.conv1.stride,
-      padding=p.conv1.padding,
-      dilation=p.conv1.dilation,
-      groups=p.conv1.groups,
+      in_channels=channels,
+      out_channels=reduced,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      dilation=(1, 1),
+      groups=1,
       bias=True,
-      padding_mode=p.conv1.padding_mode,
+      padding_mode="zeros",
     )
-    self.conv1.weight.data.copy_(p.conv1.weight.data)
-    self.conv1.bias.data.copy_(p.conv1.bias.data)
 
     self.conv2 = torch.nn.Conv2d(
-      in_channels=p.conv2.in_channels,
-      out_channels=p.conv2.out_channels,
-      kernel_size=p.conv2.kernel_size,
-      stride=p.conv2.stride,
-      padding=p.conv2.padding,
-      dilation=p.conv2.dilation,
-      groups=p.conv2.groups,
+      in_channels=reduced,
+      out_channels=channels,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      dilation=(1, 1),
+      groups=1,
       bias=True,
-      padding_mode=p.conv2.padding_mode,
+      padding_mode="zeros",
     )
-    self.conv2.weight.data.copy_(p.conv2.weight.data)
-    self.conv2.bias.data.copy_(p.conv2.bias.data)
 
     self.act_fn = torch.nn.modules.activation.ReLU()
 
@@ -399,20 +556,19 @@ class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
     return residual * hidden_states 
 
 class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
-  def __init__(self, p):
+  def __init__(self, in_channels):
     self.in_conv = torch.nn.Conv2d(
-      in_channels=p.in_conv.in_channels,
-      out_channels=p.in_conv.out_channels,
-      kernel_size=p.in_conv.kernel_size,
-      stride=p.in_conv.stride,
-      padding=p.in_conv.padding,
-      dilation=p.in_conv.dilation,
-      groups=p.in_conv.groups,
+      in_channels=in_channels,
+      out_channels=64,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      dilation=(1, 1),
+      groups=1,
       bias=False,
-      padding_mode=p.in_conv.padding_mode,
+      padding_mode="zeros",
     )
-    self.in_conv.weight.data.copy_(p.in_conv.weight.data)
-    self.squeeze_excitation_block = tiny_PPOCRV6SmallDetSqueezeExcitationModule(p.squeeze_excitation_block)
+    self.squeeze_excitation_block = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=64, reduced=16)
 
   def __call__(self, hidden_states):
     hidden_states = self.in_conv(hidden_states)
@@ -420,13 +576,20 @@ class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
     return hidden_states
 
 class tiny_PPOCRV6SmallDetNeck():
-  def __init__(self, p):
-    self.insert_conv = []
-    for i in range(len(p.insert_conv)): self.insert_conv.append(tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(p.insert_conv[i]))
+  def __init__(self):
+    self.insert_conv = [
+      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=32),
+      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=48),
+      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=64),
+      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=160),
+    ]
 
-    self.input_conv = []
-    for i in range(len(p.input_conv)):
-      self.input_conv.append(tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(p.input_conv[i]))
+    self.input_conv = [
+      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+    ]
 
   def __call__(self, feature_maps):
     fused = []
@@ -454,38 +617,34 @@ class tiny_PPOCRV6SmallDetNeck():
     return fused_feature_map
 
 class tiny_PPLCNetV4SqueezeExcitationModule():
-  def __init__(self, p):
-    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=p.avg_pool.output_size)
-    self.convolutions = []
-    self.convolutions.append(torch.nn.Conv2d(
-      in_channels=p.convolutions[0].in_channels,
-      out_channels=p.convolutions[0].out_channels,
-      kernel_size=p.convolutions[0].kernel_size,
-      stride=p.convolutions[0].stride,
-      padding=p.convolutions[0].padding,
-      dilation=p.convolutions[0].dilation,
-      groups=p.convolutions[0].groups,
-      bias=True,
-      padding_mode=p.convolutions[0].padding_mode,
-    ))
-    self.convolutions[0].weight.data.copy_(p.convolutions[0].weight.data)
-    self.convolutions[0].bias.data.copy_(p.convolutions[0].bias.data)
-
-    self.convolutions.append(torch.nn.modules.activation.ReLU())
-    self.convolutions.append(torch.nn.Conv2d(
-      in_channels=p.convolutions[2].in_channels,
-      out_channels=p.convolutions[2].out_channels,
-      kernel_size=p.convolutions[2].kernel_size,
-      stride=p.convolutions[2].stride,
-      padding=p.convolutions[2].padding,
-      dilation=p.convolutions[2].dilation,
-      groups=p.convolutions[2].groups,
-      bias=True,
-      padding_mode=p.convolutions[2].padding_mode,
-    ))
-    self.convolutions[2].weight.data.copy_(p.convolutions[2].weight.data)
-    self.convolutions[2].bias.data.copy_(p.convolutions[2].bias.data)
-    self.convolutions.append(torch.nn.modules.activation.Hardsigmoid())
+  def __init__(self, channels):
+    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
+    self.convolutions = [
+      torch.nn.Conv2d(
+        in_channels=channels,
+        out_channels=channels // 4,
+        kernel_size=(1, 1),
+        stride=(1, 1),
+        padding=(0, 0),
+        dilation=(1, 1),
+        groups=1,
+        bias=True,
+        padding_mode="zeros",
+      ),
+      torch.nn.modules.activation.ReLU(),
+      torch.nn.Conv2d(
+        in_channels=channels // 4,
+        out_channels=channels,
+        kernel_size=(1, 1),
+        stride=(1, 1),
+        padding=(0, 0),
+        dilation=(1, 1),
+        groups=1,
+        bias=True,
+        padding_mode="zeros",
+      ),
+      torch.nn.modules.activation.Hardsigmoid(),
+    ]
 
   def __call__(self, hidden_state):
     residual = hidden_state
@@ -495,36 +654,56 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
     return hidden_state
 
 class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
-  def __init__(self, p, conv2d=False, tok_sq=False, ReLu=False, has_residual=False, token_conv_in_channels=None):
-    if conv2d:
+  def __init__(self, in_channels, out_channels, token_stride=1, use_token_squeeze_excitation=True, has_residual=True):
+    if token_stride == 1 and in_channels == out_channels:
       self.token_conv = torch.nn.Conv2d(
-        in_channels=p.token_conv.in_channels,
-        out_channels=p.token_conv.out_channels,
-        kernel_size=p.token_conv.kernel_size,
-        stride=p.token_conv.stride,
-        padding=p.token_conv.padding,
-        dilation=p.token_conv.dilation,
-        groups=p.token_conv.groups,
+        in_channels=in_channels,
+        out_channels=in_channels,
+        kernel_size=(3, 3),
+        stride=(1, 1),
+        padding=(1, 1),
+        dilation=(1, 1),
+        groups=in_channels,
         bias=True,
-        padding_mode=p.token_conv.padding_mode,
+        padding_mode="zeros",
       )
-      self.token_conv.weight.data.copy_(p.token_conv.weight.data)
-      self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
-      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=token_conv_in_channels or p.token_conv.convolution.in_channels, conv_out_channels=p.token_conv.convolution.out_channels)
-    if tok_sq:
-      self.token_squeeze_excitation = None
+      self.token_conv = tiny_PPLCNetV4ConvLayer(
+        in_channels=in_channels,
+        out_channels=in_channels,
+        kernel_size=(3, 3),
+        stride=token_stride,
+        padding=(1, 1),
+        groups=in_channels,
+        ReLU=False,
+      )
+    if use_token_squeeze_excitation:
+      self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(channels=in_channels)
     else:
-      self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(p.token_squeeze_excitation)
+      self.token_squeeze_excitation = torch.nn.Identity()
 
-    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(p.channel_conv1, ReLU=False, conv_in_channels=p.channel_conv1.convolution.in_channels, conv_out_channels=p.channel_conv1.convolution.out_channels)
-    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(p.channel_conv2, ReLU=False, conv_in_channels=p.channel_conv2.convolution.in_channels, conv_out_channels=p.channel_conv2.convolution.out_channels)
+    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(
+      in_channels=in_channels,
+      out_channels=in_channels * 2,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      ReLU=False,
+    )
+    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(
+      in_channels=in_channels * 2,
+      out_channels=out_channels,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      ReLU=False,
+    )
     self.channel_act_fn = torch.nn.GELU()
     self.has_residual = has_residual
 
   def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
     hidden_states = self.token_conv(hidden_states)
-    if self.token_squeeze_excitation is not None: hidden_states = self.token_squeeze_excitation(hidden_states)
+    hidden_states = self.token_squeeze_excitation(hidden_states)
     residual = hidden_states
     hidden_states = self.channel_conv1(hidden_states)
     hidden_states = self.channel_act_fn(hidden_states)
@@ -533,45 +712,34 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     return hidden_states
 
 class tiny_PPLCNetV4Block():
-  def __init__(self): pass
+  def __init__(self, blocks):
+    self.blocks = blocks
 
   def __call__(self, hidden_states):
     for block in self.blocks: hidden_states = block(hidden_states)
     return hidden_states
 
 class tiny_PPLCNetV4ConvLayer():
-  def __init__(self, p, ReLU=True, conv_in_channels=32, conv_out_channels=64):
+  def __init__(self, in_channels, out_channels, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), groups=1, ReLU=True):
     self.convolution = torch.nn.Conv2d(
-        in_channels=conv_in_channels,
-        out_channels=conv_out_channels,
-        kernel_size=p.convolution.kernel_size,
-        stride=p.convolution.stride,
-        padding=p.convolution.padding,
-        dilation=p.convolution.dilation,
-        groups=p.convolution.groups,
+        in_channels=in_channels,
+        out_channels=out_channels,
+        kernel_size=kernel_size,
+        stride=stride,
+        padding=padding,
+        dilation=(1, 1),
+        groups=groups,
         bias=False,
-        padding_mode=p.convolution.padding_mode,
+        padding_mode="zeros",
     )
-    self.convolution.weight.data.copy_(p.convolution.weight.data)
     self.normalization = torch.nn.BatchNorm2d(
-      num_features=p.normalization.num_features,
-      eps=p.normalization.eps,
-      momentum=p.normalization.momentum,
-      affine=p.normalization.affine,
-      bias=p.normalization.bias is not None,
-      track_running_stats=p.normalization.track_running_stats,
-      device=p.normalization.running_mean.device,
-      dtype=p.normalization.running_mean.dtype,
+      num_features=out_channels,
+      eps=1e-5,
+      momentum=0.1,
+      affine=True,
+      bias=True,
+      track_running_stats=True,
     )
-
-    # todo...
-    with torch.no_grad():
-      self.normalization.weight.copy_(p.normalization.weight)
-      self.normalization.bias.copy_(p.normalization.bias)
-      self.normalization.running_mean.copy_(p.normalization.running_mean)
-      self.normalization.running_var.copy_(p.normalization.running_var)
-    self.normalization.train(p.normalization.training)
-
     self.activation = torch.nn.ReLU() if ReLU else torch.nn.Identity()
 
   def __call__(self, input):
@@ -581,9 +749,23 @@ class tiny_PPLCNetV4ConvLayer():
     return hidden_state
 
 class tiny_PPLCNetV4SmallStem():
-  def __init__(self, p):
-    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False, conv_in_channels=3, conv_out_channels=p.conv1.convolution.out_channels)
-    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False, conv_in_channels=24, conv_out_channels=p.conv2.convolution.out_channels)
+  def __init__(self):
+    self.conv1 = tiny_PPLCNetV4ConvLayer(
+      in_channels=3,
+      out_channels=24,
+      kernel_size=(3, 3),
+      stride=(2, 2),
+      padding=(1, 1),
+      ReLU=False,
+    )
+    self.conv2 = tiny_PPLCNetV4ConvLayer(
+      in_channels=24,
+      out_channels=48,
+      kernel_size=(3, 3),
+      stride=(2, 2),
+      padding=(1, 1),
+      ReLU=False,
+    )
     self.act_fn = torch.nn.GELU()
 
   def __call__(self, hidden_states):
@@ -593,15 +775,50 @@ class tiny_PPLCNetV4SmallStem():
     return hidden_states
 
 class tiny_PPLCNetV4LargeStem():
-  def __init__(self, p, stem1_out_ch=16):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3, conv_out_channels=stem1_out_ch)
-    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels, conv_out_channels=p.stem2a.convolution.out_channels)
-    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels, conv_out_channels=p.stem2b.convolution.out_channels)
+  def __init__(self, stem1_out_ch=16):
+    self.stem1 = tiny_PPLCNetV4ConvLayer(
+      in_channels=3,
+      out_channels=stem1_out_ch,
+      kernel_size=(3, 3),
+      stride=(2, 2),
+      padding=(1, 1),
+      ReLU=True,
+    )
+    self.stem2a = tiny_PPLCNetV4ConvLayer(
+      in_channels=stem1_out_ch,
+      out_channels=stem1_out_ch // 2,
+      kernel_size=(2, 2),
+      stride=(1, 1),
+      padding=(0, 0),
+      ReLU=True,
+    )
+    self.stem2b = tiny_PPLCNetV4ConvLayer(
+      in_channels=stem1_out_ch // 2,
+      out_channels=stem1_out_ch,
+      kernel_size=(2, 2),
+      stride=(1, 1),
+      padding=(0, 0),
+      ReLU=True,
+    )
 
     self.pool = torch.nn.MaxPool2d(kernel_size=2, stride=1, padding=0, dilation=1, return_indices=False, ceil_mode=True)
-    
-    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True, conv_in_channels=p.stem3.convolution.in_channels, conv_out_channels=p.stem3.convolution.out_channels)
-    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True, conv_in_channels=p.stem4.convolution.in_channels, conv_out_channels=p.stem4.convolution.out_channels)
+
+    self.stem3 = tiny_PPLCNetV4ConvLayer(
+      in_channels=stem1_out_ch * 2,
+      out_channels=stem1_out_ch,
+      kernel_size=(3, 3),
+      stride=(2, 2),
+      padding=(1, 1),
+      ReLU=True,
+    )
+    self.stem4 = tiny_PPLCNetV4ConvLayer(
+      in_channels=stem1_out_ch,
+      out_channels=stem1_out_ch * 2,
+      kernel_size=(1, 1),
+      stride=(1, 1),
+      padding=(0, 0),
+      ReLU=True,
+    )
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
@@ -966,68 +1183,39 @@ def load_ocr(size="small"):
       use_textline_orientation=False,
   )
 
+  det_infer = Blank()
+  det_infer.head = tiny_PPOCRV6SmallDetHead()
+
+  det_model = Blank()
+  det_model.backbone = tiny_PPLCNetV4Backbone(
+    tiny_PPLCNetV4Encoder(
+      convolution=tiny_PPLCNetV4LargeStem(stem1_out_ch=16),
+      blocks=make_pplcnetv4_blocks(DET_BLOCKS),
+    )
+  )
+  det_model.neck = tiny_PPOCRV6SmallDetNeck()
+  det_infer.model = det_model
+
+  text_det_model = Blank()
+  text_det_model.infer = det_infer
+
+  rec_infer = tiny_PPOCRV6RecForTextRecognition(size=size)
+  text_rec_model = Blank()
+  text_rec_model.infer = rec_infer
+
+  pipeline = Blank()
+  pipeline.text_det_model = text_det_model
+  pipeline.text_rec_model = text_rec_model
+
+  paddlex_pipeline = Blank()
+  paddlex_pipeline._pipeline = pipeline
+
   ocr2 = Blank()
-  ocr2.paddlex_pipeline = Blank()
-  ocr2.paddlex_pipeline._pipeline = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head)
-
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks = []
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-
-  p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0]
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks = []
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
-
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-  p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1]
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1].blocks = []
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=False, tok_sq=True, ReLu=False, has_residual=False, token_conv_in_channels=32))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[2], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-  p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2]
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks = []
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=False, tok_sq=True, ReLu=False, has_residual=False, token_conv_in_channels=None))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=48))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[2], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=48))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[3], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=48))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[4], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=48))
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-  p = ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3]
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks = []
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[0], conv2d=False, tok_sq=True, ReLu=False, has_residual=False, token_conv_in_channels=64))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[2], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
-
-  #print(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.stem1.convolution.out_channels, "FFS",size)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution, stem1_out_ch=16)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
-
-  ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer, size=size)
+  ocr2.paddlex_pipeline = paddlex_pipeline
 
   # copy weights
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight.data)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias.data)
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.weight.data)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data)
-
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data)
+  copy_weights(det_infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
+  copy_weights(rec_infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
 
   return ocr2
 
