@@ -1183,36 +1183,23 @@ def load_ocr(size="small"):
       use_textline_orientation=False,
   )
 
-  det_infer = Blank()
-  det_infer.head = tiny_PPOCRV6SmallDetHead()
-
-  det_model = Blank()
-  det_model.backbone = tiny_PPLCNetV4Backbone(
-    tiny_PPLCNetV4Encoder(
-      convolution=tiny_PPLCNetV4LargeStem(stem1_out_ch=16),
-      blocks=make_pplcnetv4_blocks(DET_BLOCKS),
-    )
-  )
-  det_model.neck = tiny_PPOCRV6SmallDetNeck()
-  det_infer.model = det_model
-
-  text_det_model = Blank()
-  text_det_model.infer = det_infer
-
-  rec_infer = tiny_PPOCRV6RecForTextRecognition(size=size)
-  text_rec_model = Blank()
-  text_rec_model.infer = rec_infer
-
   ocr2 = Blank()
+
   ocr2.paddlex_pipeline = Blank()
   ocr2.paddlex_pipeline._pipeline = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model = text_det_model
-  ocr2.paddlex_pipeline._pipeline.text_rec_model = text_rec_model
 
+  ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = tiny_PPLCNetV4Backbone(tiny_PPLCNetV4Encoder(convolution=tiny_PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (tiny_PPOCRV6SmallDetNeck())
 
-  # copy weights
-  copy_weights(det_infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
-  copy_weights(rec_infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
+  ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(size=size)
+
+  copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
+  copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
 
   return ocr2
 
