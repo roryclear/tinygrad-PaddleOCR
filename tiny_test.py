@@ -23,12 +23,7 @@ def copy_weights(dst, src):
     src_vals = dict(src_module.named_parameters(recurse=False))
     src_vals.update(dict(src_module.named_buffers(recurse=False)))
     for name, src_val in src_vals.items():
-      if not hasattr(dst_module, name):
-        continue
-      dst_val = getattr(dst_module, name)
-      if isinstance(dst_val, torch.Tensor):
-        dst_val.data.copy_(src_val.data)
-      else:
+      if hasattr(dst_module, name):
         setattr(dst_module, name, to_tiny(src_val))
 
   def get_child(obj, name):
@@ -37,10 +32,7 @@ def copy_weights(dst, src):
     if isinstance(obj, (list, tuple)):
       idx = int(name)
       return obj[idx] if 0 <= idx < len(obj) else None
-    for candidate in (f"tiny_{name}", name):
-      if hasattr(obj, candidate):
-        return getattr(obj, candidate)
-    return None
+    return getattr(obj, name, None)
 
   def walk(dst_obj, src_obj):
     if isinstance(src_obj, torch.nn.Module):
@@ -143,8 +135,8 @@ DET_BLOCKS = [
 
 def make_pplcnetv4_blocks(block_configs):
   return [
-    tiny_PPLCNetV4Block([
-      tiny_PPLCNetV4DepthwiseSeparableConvLayer(*layer)
+    PPLCNetV4Block([
+      PPLCNetV4DepthwiseSeparableConvLayer(*layer)
       for layer in layers
     ])
     for layers in block_configs
@@ -153,7 +145,7 @@ def make_pplcnetv4_blocks(block_configs):
 
 # huggingface has PPOCRV6SmallRecHead and PPOCRV6TinyRecHead that have the same forward, nice
 
-class tiny_PPLCNetV4Encoder():
+class PPLCNetV4Encoder():
   def __init__(self, convolution, blocks):
     self.convolution = convolution
     self.blocks = blocks
@@ -167,7 +159,7 @@ class tiny_PPLCNetV4Encoder():
       ret.append(hidden_state)
     return ret
 
-class tiny_PPLCNetV4Backbone():
+class PPLCNetV4Backbone():
   def __init__(self, encoder):
     self.encoder = encoder
 
@@ -175,10 +167,10 @@ class tiny_PPLCNetV4Backbone():
   def __call__(self, pixel_values: Tensor):
     hidden_states = self.encoder(pixel_values)
     feature_maps = ()
-    for i in range(5): feature_maps += (hidden_states[i],) # todo just output the sum instead of a list from tiny_PPLCNetV4Encoder
+    for i in range(5): feature_maps += (hidden_states[i],) # todo just output the sum instead of a list from PPLCNetV4Encoder
     return feature_maps
 
-class tiny_PPOCRV6RecHead():
+class PPOCRV6RecHead():
   def __init__(self, backbone):
     self.backbone = backbone
 
@@ -187,12 +179,12 @@ class tiny_PPOCRV6RecHead():
     hidden_state = hidden_state.avg_pool2d((3, 2))
     return hidden_state
 
-class tiny_PPOCRV6TinyRecHead():
+class PPOCRV6TinyRecHead():
   def __init__(self):
-    self.tiny_fc1 = nn.Linear(160, 80, bias=True)
-    self.tiny_fc2 = nn.Linear(80, 6906, bias=True)
+    self.fc1 = nn.Linear(160, 80, bias=True)
+    self.fc2 = nn.Linear(80, 6906, bias=True)
 
-    self.tiny_norm1 = nn.BatchNorm(
+    self.norm1 = nn.BatchNorm(
       sz=160,
       eps=1e-5,
       momentum=0.1,
@@ -200,7 +192,7 @@ class tiny_PPOCRV6TinyRecHead():
       track_running_stats=True
     )
 
-    self.tiny_norm2 = nn.BatchNorm(
+    self.norm2 = nn.BatchNorm(
       sz=160,
       eps=1e-5,
       momentum=0.1,
@@ -208,7 +200,7 @@ class tiny_PPOCRV6TinyRecHead():
       track_running_stats=True
     )
 
-    self.tiny_conv1 = nn.Conv1d(
+    self.conv1 = nn.Conv1d(
       in_channels=160,
       out_channels=160,
       kernel_size=5,
@@ -219,7 +211,7 @@ class tiny_PPOCRV6TinyRecHead():
       bias=False,
     )
 
-    self.tiny_conv2 = nn.Conv1d(
+    self.conv2 = nn.Conv1d(
       in_channels=160,
       out_channels=160,
       kernel_size=1,
@@ -232,19 +224,19 @@ class tiny_PPOCRV6TinyRecHead():
 
   def __call__(self, hidden_states: Tensor):
     hidden_states = hidden_states.squeeze(2)
-    hidden_states = self.tiny_conv1(hidden_states)
-    hidden_states = self.tiny_norm1(hidden_states).hardswish()
-    hidden_states = self.tiny_conv2(hidden_states)
-    hidden_states = self.tiny_norm2(hidden_states).hardswish()
+    hidden_states = self.conv1(hidden_states)
+    hidden_states = self.norm1(hidden_states).hardswish()
+    hidden_states = self.conv2(hidden_states)
+    hidden_states = self.norm2(hidden_states).hardswish()
     hidden_states = hidden_states.transpose(1, 2)
-    hidden_states = self.tiny_fc1(hidden_states)
-    hidden_states = self.tiny_fc2(hidden_states)
+    hidden_states = self.fc1(hidden_states)
+    hidden_states = self.fc2(hidden_states)
     hidden_states = hidden_states.softmax(axis=2, dtype=dtypes.float32).cast(hidden_states.dtype)
     return hidden_states
 
-class tiny_PPOCRV6SmallRecConvLayer():
+class PPOCRV6SmallRecConvLayer():
   def __init__(self, in_channels, out_channels, kernel_size=(3, 3), groups=1):
-    self.tiny_convolution = nn.Conv2d(
+    self.convolution = nn.Conv2d(
       in_channels=in_channels,
       out_channels=out_channels,
       kernel_size=kernel_size,
@@ -254,7 +246,7 @@ class tiny_PPOCRV6SmallRecConvLayer():
       groups=groups,
       bias=False,
     )
-    self.tiny_normalization = nn.BatchNorm(
+    self.normalization = nn.BatchNorm(
       sz=out_channels,
       eps=1e-5,
       momentum=0.1,
@@ -263,23 +255,23 @@ class tiny_PPOCRV6SmallRecConvLayer():
     )
 
   def __call__(self, hidden_states):
-    hidden_states = self.tiny_convolution(hidden_states)
-    hidden_states = self.tiny_normalization(hidden_states)
+    hidden_states = self.convolution(hidden_states)
+    hidden_states = self.normalization(hidden_states)
     hidden_states = hidden_states.silu()
     return hidden_states
 
 
-class tiny_PPOCRV6SmallRecAttention():
+class PPOCRV6SmallRecAttention():
   def __init__(self, embed_dim, num_heads):
     self.num_heads = num_heads
     self.head_dim = embed_dim // num_heads
     self.scale = self.head_dim ** -0.5
-    self.tiny_qkv = nn.Linear(embed_dim, 3 * embed_dim, bias=True)
-    self.tiny_projection = nn.Linear(embed_dim, embed_dim, bias=True)
+    self.qkv = nn.Linear(embed_dim, 3 * embed_dim, bias=True)
+    self.projection = nn.Linear(embed_dim, embed_dim, bias=True)
 
   def __call__(self, hidden_states):
     bsz, tgt_len, embed_dim = hidden_states.shape
-    mixed_qkv = self.tiny_qkv(hidden_states)
+    mixed_qkv = self.qkv(hidden_states)
     mixed_qkv = mixed_qkv.reshape(bsz, tgt_len, 3, self.num_heads, embed_dim // self.num_heads).permute(2, 0, 3, 1, 4)
     query_states, key_states, value_states = mixed_qkv[0], mixed_qkv[1], mixed_qkv[2]
 
@@ -288,56 +280,56 @@ class tiny_PPOCRV6SmallRecAttention():
     attn_output = attn_weights.matmul(value_states)
     attn_output = attn_output.transpose(1, 2).contiguous()
     attn_output = attn_output.reshape(bsz, tgt_len, -1).contiguous()
-    attn_output = self.tiny_projection(attn_output)
+    attn_output = self.projection(attn_output)
     return attn_output
 
 
-class tiny_PPOCRV6SmallRecMLP():
+class PPOCRV6SmallRecMLP():
   def __init__(self, in_features, hidden_features):
-    self.tiny_fc1 = nn.Linear(in_features, hidden_features, bias=True)
-    self.tiny_fc2 = nn.Linear(hidden_features, in_features, bias=True)
+    self.fc1 = nn.Linear(in_features, hidden_features, bias=True)
+    self.fc2 = nn.Linear(hidden_features, in_features, bias=True)
 
   def __call__(self, hidden_state):
-    hidden_state = self.tiny_fc1(hidden_state)
+    hidden_state = self.fc1(hidden_state)
     hidden_state = hidden_state.silu()
-    hidden_state = self.tiny_fc2(hidden_state)
+    hidden_state = self.fc2(hidden_state)
     return hidden_state
 
 
-class tiny_PPOCRV6SmallRecBlock():
+class PPOCRV6SmallRecBlock():
   def __init__(self, embed_dim, num_heads, mlp_ratio):
-    self.self_attn = tiny_PPOCRV6SmallRecAttention(embed_dim, num_heads)
-    self.tiny_layer_norm1 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
-    self.mlp = tiny_PPOCRV6SmallRecMLP(embed_dim, int(embed_dim * mlp_ratio))
-    self.tiny_layer_norm2 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
+    self.self_attn = PPOCRV6SmallRecAttention(embed_dim, num_heads)
+    self.layer_norm1 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
+    self.mlp = PPOCRV6SmallRecMLP(embed_dim, int(embed_dim * mlp_ratio))
+    self.layer_norm2 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
 
   def __call__(self, hidden_states):
     residual = hidden_states
-    hidden_states = self.tiny_layer_norm1(hidden_states)
+    hidden_states = self.layer_norm1(hidden_states)
     hidden_states = self.self_attn(hidden_states)
     hidden_states = residual + hidden_states
 
     residual = hidden_states
-    hidden_states = self.tiny_layer_norm2(hidden_states)
+    hidden_states = self.layer_norm2(hidden_states)
     hidden_states = self.mlp(hidden_states)
     hidden_states = residual + hidden_states
     return hidden_states
 
 
-class tiny_PPOCRV6SmallRecEncoderWithSVTR():
+class PPOCRV6SmallRecEncoderWithSVTR():
   def __init__(self, in_channels, hidden_size, num_heads, mlp_ratio, depth, conv_kernel_size, layer_norm_eps):
     self.conv_block = [
-      tiny_PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
-      tiny_PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
-      tiny_PPOCRV6SmallRecConvLayer(hidden_size, hidden_size, kernel_size=conv_kernel_size, groups=hidden_size),
+      PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
+      PPOCRV6SmallRecConvLayer(in_channels, hidden_size, kernel_size=(1, 1)),
+      PPOCRV6SmallRecConvLayer(hidden_size, hidden_size, kernel_size=conv_kernel_size, groups=hidden_size),
     ]
 
     self.svtr_block = [
-      tiny_PPOCRV6SmallRecBlock(hidden_size, num_heads, mlp_ratio)
+      PPOCRV6SmallRecBlock(hidden_size, num_heads, mlp_ratio)
       for _ in range(depth)
     ]
 
-    self.tiny_norm = nn.LayerNorm(
+    self.norm = nn.LayerNorm(
         normalized_shape=hidden_size,
         eps=layer_norm_eps,
         elementwise_affine=True,
@@ -353,7 +345,7 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
     hidden_states = hidden_states.flatten(2).transpose(1, 2)
     for block in self.svtr_block: hidden_states = block(hidden_states)
 
-    hidden_states = self.tiny_norm(hidden_states)
+    hidden_states = self.norm(hidden_states)
     hidden_states = hidden_states.reshape(batch_size, height, width, channels).permute(0, 3, 1, 2)
     hidden_states = hidden_states + residual
     hidden_states = hidden_states.squeeze(2).transpose(1, 2)
@@ -362,9 +354,9 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
 
 
 
-class tiny_PPOCRV6SmallRecHead():
+class PPOCRV6SmallRecHead():
   def __init__(self, in_channels, hidden_size, num_heads, mlp_ratio, depth, out_features, conv_kernel_size, layer_norm_eps):
-    self.encoder = tiny_PPOCRV6SmallRecEncoderWithSVTR(
+    self.encoder = PPOCRV6SmallRecEncoderWithSVTR(
       in_channels=in_channels,
       hidden_size=hidden_size,
       num_heads=num_heads,
@@ -373,26 +365,26 @@ class tiny_PPOCRV6SmallRecHead():
       conv_kernel_size=conv_kernel_size,
       layer_norm_eps=layer_norm_eps,
     )
-    self.tiny_head = nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
+    self.head = nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
 
   def __call__(self, hidden_states: Tensor):
     outputs = self.encoder(hidden_states)
-    hidden_states = self.tiny_head(outputs)
+    hidden_states = self.head(outputs)
     hidden_states = hidden_states.softmax(axis=2, dtype=dtypes.float32).cast(hidden_states.dtype)
     return hidden_states
 
-class tiny_PPOCRV6RecForTextRecognition():
+class PPOCRV6RecForTextRecognition():
   def __init__(self, size="small"):
     if size == "tiny":
-      stem = tiny_PPLCNetV4SmallStem()
-      head = tiny_PPOCRV6TinyRecHead()
+      stem = PPLCNetV4SmallStem()
+      head = PPOCRV6TinyRecHead()
     else:
       stem1_out_ch = 48 if size == "small" else 64
-      stem = tiny_PPLCNetV4LargeStem(stem1_out_ch=stem1_out_ch)
+      stem = PPLCNetV4LargeStem(stem1_out_ch=stem1_out_ch)
       hidden_size = 120 if size == "small" else 192
       in_channels = 384 if size == "small" else 768
       mlp_ratio = 2.0 if size == "small" else 4.0
-      head = tiny_PPOCRV6SmallRecHead(
+      head = PPOCRV6SmallRecHead(
         in_channels=in_channels,
         hidden_size=hidden_size,
         num_heads=8,
@@ -404,7 +396,7 @@ class tiny_PPOCRV6RecForTextRecognition():
       )
 
     blocks = make_pplcnetv4_blocks(REC_BLOCKS[size])
-    self.model = tiny_PPOCRV6RecHead(tiny_PPLCNetV4Backbone(tiny_PPLCNetV4Encoder(stem, blocks)))
+    self.model = PPOCRV6RecHead(PPLCNetV4Backbone(PPLCNetV4Encoder(stem, blocks)))
     self.head = head
 
   def __call__(self, pixel_values):
@@ -412,10 +404,10 @@ class tiny_PPOCRV6RecForTextRecognition():
     head_outputs = self.head(outputs)
     return head_outputs
   
-class tiny_PPOCRV6SmallDetConvBatchnormLayer():
+class PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, transposed=False):
     if not transposed:
-      self.tiny_convolution = nn.Conv2d(
+      self.convolution = nn.Conv2d(
         in_channels=64,
         out_channels=16,
         kernel_size=(3, 3),
@@ -426,7 +418,7 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         bias=False,
       )
     else:
-      self.tiny_convolution = nn.ConvTranspose2d(
+      self.convolution = nn.ConvTranspose2d(
         in_channels=16,
         out_channels=16,
         kernel_size=(2, 2),
@@ -438,7 +430,7 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         dilation=(1, 1),
       )
 
-    self.tiny_norm = nn.BatchNorm2d(
+    self.norm = nn.BatchNorm2d(
         16,
         eps=1e-5,
         affine=True,
@@ -446,20 +438,20 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
     )
 
   def __call__(self, hidden_states: Tensor):
-    hidden_states = self.tiny_convolution(hidden_states)
-    hidden_states = self.tiny_norm(hidden_states)
+    hidden_states = self.convolution(hidden_states)
+    hidden_states = self.norm(hidden_states)
     hidden_states = hidden_states.relu()
     return hidden_states
 
 def to_tiny(x): return Tensor(x.detach().numpy())
 
 
-class tiny_PPOCRV6SmallDetHead():
+class PPOCRV6SmallDetHead():
   def __init__(self):
-    self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
-    self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
+    self.conv_down = PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
+    self.conv_up = PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
 
-    self.tiny_conv_final = nn.ConvTranspose2d(
+    self.conv_final = nn.ConvTranspose2d(
     in_channels=16,
     out_channels=1,
     kernel_size=2,
@@ -474,14 +466,14 @@ class tiny_PPOCRV6SmallDetHead():
   def __call__(self, hidden_states: Tensor):
     hidden_states = self.conv_down(hidden_states)
     hidden_states = self.conv_up(hidden_states)
-    hidden_states = self.tiny_conv_final(hidden_states)
+    hidden_states = self.conv_final(hidden_states)
     hidden_states = hidden_states.sigmoid()
     return hidden_states
 
 
-class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
+class PPOCRV6SmallDetDepthwiseSeparableConvLayer():
   def __init__(self):
-    self.tiny_depthwise_convolution = nn.Conv2d(
+    self.depthwise_convolution = nn.Conv2d(
       in_channels=64,
       out_channels=64,
       kernel_size=(5, 5),
@@ -492,7 +484,7 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
       bias=True,
     )
 
-    self.tiny_pointwise_convolution = nn.Conv2d(
+    self.pointwise_convolution = nn.Conv2d(
       in_channels=64,
       out_channels=16,
       kernel_size=(1, 1),
@@ -502,17 +494,17 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
       groups=1,
       bias=False,
     )
-    self.squeeze_excitation_module = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=16, reduced=4)
+    self.squeeze_excitation_module = PPOCRV6SmallDetSqueezeExcitationModule(channels=16, reduced=4)
 
   def __call__(self, hidden_states: Tensor) -> Tensor:
-    hidden_states = self.tiny_depthwise_convolution(hidden_states)
-    hidden_states = self.tiny_pointwise_convolution(hidden_states)
+    hidden_states = self.depthwise_convolution(hidden_states)
+    hidden_states = self.pointwise_convolution(hidden_states)
     hidden_states = hidden_states + self.squeeze_excitation_module(hidden_states)
     return hidden_states
 
-class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
+class PPOCRV6SmallDetSqueezeExcitationModule():
   def __init__(self, channels, reduced):
-    self.tiny_conv1 = nn.Conv2d(
+    self.conv1 = nn.Conv2d(
       in_channels=channels,
       out_channels=reduced,
       kernel_size=(1, 1),
@@ -523,7 +515,7 @@ class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
       bias=True,
     )
 
-    self.tiny_conv2 = nn.Conv2d(
+    self.conv2 = nn.Conv2d(
       in_channels=reduced,
       out_channels=channels,
       kernel_size=(1, 1),
@@ -537,14 +529,14 @@ class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
   def __call__(self, hidden_states):
     residual = hidden_states
     hidden_states = hidden_states.mean(axis=(2, 3), keepdim=True)
-    hidden_states = self.tiny_conv1(hidden_states).relu()
-    hidden_states = self.tiny_conv2(hidden_states)
+    hidden_states = self.conv1(hidden_states).relu()
+    hidden_states = self.conv2(hidden_states)
     hidden_states = (0.2 * hidden_states + 0.5).clamp(0.0, 1.0)
     return residual * hidden_states 
 
-class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
+class PPOCRV6SmallDetResidualSqueezeExcitationLayer():
   def __init__(self, in_channels):
-    self.tiny_in_conv = nn.Conv2d(
+    self.in_conv = nn.Conv2d(
       in_channels=in_channels,
       out_channels=64,
       kernel_size=(1, 1),
@@ -554,27 +546,27 @@ class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
       groups=1,
       bias=False,
     )
-    self.squeeze_excitation_block = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=64, reduced=16)
+    self.squeeze_excitation_block = PPOCRV6SmallDetSqueezeExcitationModule(channels=64, reduced=16)
 
   def __call__(self, hidden_states):
-    hidden_states = self.tiny_in_conv(hidden_states)
+    hidden_states = self.in_conv(hidden_states)
     hidden_states = hidden_states + self.squeeze_excitation_block(hidden_states)
     return hidden_states
 
-class tiny_PPOCRV6SmallDetNeck():
+class PPOCRV6SmallDetNeck():
   def __init__(self):
     self.insert_conv = [
-      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=32),
-      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=48),
-      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=64),
-      tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=160),
+      PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=32),
+      PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=48),
+      PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=64),
+      PPOCRV6SmallDetResidualSqueezeExcitationLayer(in_channels=160),
     ]
 
     self.input_conv = [
-      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
-      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
-      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
-      tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
+      PPOCRV6SmallDetDepthwiseSeparableConvLayer(),
     ]
 
   def __call__(self, feature_maps):
@@ -604,7 +596,7 @@ class tiny_PPOCRV6SmallDetNeck():
     fused_feature_map = processed[-1].cat(*processed[-2::-1], dim=1)  # [p5, p4, p3, p2]
     return fused_feature_map
 
-class tiny_PPLCNetV4SqueezeExcitationModule():
+class PPLCNetV4SqueezeExcitationModule():
   def __init__(self, channels):
     self.convolutions = [
       nn.Conv2d(
@@ -638,10 +630,10 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
     hidden_state = residual * hidden_state
     return hidden_state
 
-class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
+class PPLCNetV4DepthwiseSeparableConvLayer():
   def __init__(self, in_channels, out_channels, token_stride=1, use_token_squeeze_excitation=True, has_residual=True):
     if token_stride == 1 and in_channels == out_channels:
-      self.tiny_token_conv = nn.Conv2d(
+      self.token_conv = nn.Conv2d(
         in_channels=in_channels,
         out_channels=in_channels,
         kernel_size=(3, 3),
@@ -652,7 +644,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
         bias=True,
       )
     else:
-      self.token_conv = tiny_PPLCNetV4ConvLayer(
+      self.token_conv = PPLCNetV4ConvLayer(
         in_channels=in_channels,
         out_channels=in_channels,
         kernel_size=(3, 3),
@@ -662,11 +654,11 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
         ReLU=False,
       )
     if use_token_squeeze_excitation:
-      self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(channels=in_channels)
+      self.token_squeeze_excitation = PPLCNetV4SqueezeExcitationModule(channels=in_channels)
     else:
       self.token_squeeze_excitation = None
 
-    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(
+    self.channel_conv1 = PPLCNetV4ConvLayer(
       in_channels=in_channels,
       out_channels=in_channels * 2,
       kernel_size=(1, 1),
@@ -674,7 +666,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       padding=(0, 0),
       ReLU=False,
     )
-    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(
+    self.channel_conv2 = PPLCNetV4ConvLayer(
       in_channels=in_channels * 2,
       out_channels=out_channels,
       kernel_size=(1, 1),
@@ -685,7 +677,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     self.has_residual = has_residual
 
   def __call__(self, hidden_states: Tensor) -> Tensor:
-    hidden_states = self.token_conv(hidden_states) if hasattr(self, "token_conv") else self.tiny_token_conv(hidden_states)
+    hidden_states = self.token_conv(hidden_states)
     if self.token_squeeze_excitation is not None:
       hidden_states = self.token_squeeze_excitation(hidden_states)
     residual = hidden_states
@@ -695,7 +687,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     hidden_states = residual + hidden_states if self.has_residual else hidden_states
     return hidden_states
 
-class tiny_PPLCNetV4Block():
+class PPLCNetV4Block():
   def __init__(self, blocks):
     self.blocks = blocks
 
@@ -703,9 +695,9 @@ class tiny_PPLCNetV4Block():
     for block in self.blocks: hidden_states = block(hidden_states)
     return hidden_states
 
-class tiny_PPLCNetV4ConvLayer():
+class PPLCNetV4ConvLayer():
   def __init__(self, in_channels, out_channels, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), groups=1, ReLU=True):
-    self.tiny_convolution = nn.Conv2d(
+    self.convolution = nn.Conv2d(
       in_channels=in_channels,
       out_channels=out_channels,
       kernel_size=kernel_size,
@@ -715,18 +707,18 @@ class tiny_PPLCNetV4ConvLayer():
       groups=groups,
       bias=False,
     )
-    self.tiny_normalization = nn.BatchNorm2d(out_channels, eps=1e-5, momentum=0.1,)
+    self.normalization = nn.BatchNorm2d(out_channels, eps=1e-5, momentum=0.1,)
     self.relu = ReLU
 
   def __call__(self, input):
-    hidden_state = self.tiny_convolution(input)
-    hidden_state = self.tiny_normalization(hidden_state)
+    hidden_state = self.convolution(input)
+    hidden_state = self.normalization(hidden_state)
     hidden_state = hidden_state.relu() if self.relu else hidden_state
     return hidden_state
 
-class tiny_PPLCNetV4SmallStem():
+class PPLCNetV4SmallStem():
   def __init__(self):
-    self.conv1 = tiny_PPLCNetV4ConvLayer(
+    self.conv1 = PPLCNetV4ConvLayer(
       in_channels=3,
       out_channels=24,
       kernel_size=(3, 3),
@@ -734,7 +726,7 @@ class tiny_PPLCNetV4SmallStem():
       padding=(1, 1),
       ReLU=False,
     )
-    self.conv2 = tiny_PPLCNetV4ConvLayer(
+    self.conv2 = PPLCNetV4ConvLayer(
       in_channels=24,
       out_channels=48,
       kernel_size=(3, 3),
@@ -749,9 +741,9 @@ class tiny_PPLCNetV4SmallStem():
     hidden_states = self.conv2(hidden_states)
     return hidden_states
 
-class tiny_PPLCNetV4LargeStem():
+class PPLCNetV4LargeStem():
   def __init__(self, stem1_out_ch=16):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(
+    self.stem1 = PPLCNetV4ConvLayer(
       in_channels=3,
       out_channels=stem1_out_ch,
       kernel_size=(3, 3),
@@ -759,7 +751,7 @@ class tiny_PPLCNetV4LargeStem():
       padding=(1, 1),
       ReLU=True,
     )
-    self.stem2a = tiny_PPLCNetV4ConvLayer(
+    self.stem2a = PPLCNetV4ConvLayer(
       in_channels=stem1_out_ch,
       out_channels=stem1_out_ch // 2,
       kernel_size=(2, 2),
@@ -767,7 +759,7 @@ class tiny_PPLCNetV4LargeStem():
       padding=(0, 0),
       ReLU=True,
     )
-    self.stem2b = tiny_PPLCNetV4ConvLayer(
+    self.stem2b = PPLCNetV4ConvLayer(
       in_channels=stem1_out_ch // 2,
       out_channels=stem1_out_ch,
       kernel_size=(2, 2),
@@ -776,7 +768,7 @@ class tiny_PPLCNetV4LargeStem():
       ReLU=True,
     )
 
-    self.stem3 = tiny_PPLCNetV4ConvLayer(
+    self.stem3 = PPLCNetV4ConvLayer(
       in_channels=stem1_out_ch * 2,
       out_channels=stem1_out_ch,
       kernel_size=(3, 3),
@@ -784,7 +776,7 @@ class tiny_PPLCNetV4LargeStem():
       padding=(1, 1),
       ReLU=True,
     )
-    self.stem4 = tiny_PPLCNetV4ConvLayer(
+    self.stem4 = PPLCNetV4ConvLayer(
       in_channels=stem1_out_ch,
       out_channels=stem1_out_ch * 2,
       kernel_size=(1, 1),
@@ -1131,23 +1123,19 @@ def load_ocr(size="small"):
 
   ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = tiny_PPOCRV6SmallDetHead()
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = PPOCRV6SmallDetHead()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = tiny_PPLCNetV4Backbone(tiny_PPLCNetV4Encoder(convolution=tiny_PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (tiny_PPOCRV6SmallDetNeck())
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = PPLCNetV4Backbone(PPLCNetV4Encoder(convolution=PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (PPOCRV6SmallDetNeck())
 
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(size=size)
+  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
 
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
 
   state_dict = get_state_dict(ocr2)
   safe_save(state_dict, "model.safetensors")
-
-  # copy stuff to tinygrad, copy weights should do it now hopefully
-  #ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
-  #ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
 
   return ocr2
 
