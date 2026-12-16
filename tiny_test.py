@@ -436,19 +436,18 @@ class tiny_PPOCRV6RecForTextRecognition():
 class tiny_PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, transposed=False):
     if not transposed:
-      self.convolution = torch.nn.Conv2d(
-      in_channels=64,
-      out_channels=16,
-      kernel_size=(3, 3),
-      stride=(1, 1),
-      padding=(1, 1),
-      dilation=(1, 1),
-      groups=1,
-      bias=False,
-      padding_mode="zeros",
-    )
+      self.tiny_convolution = nn.Conv2d(
+        in_channels=64,
+        out_channels=16,
+        kernel_size=(3, 3),
+        stride=(1, 1),
+        padding=(1, 1),
+        dilation=(1, 1),
+        groups=1,
+        bias=False,
+      )
     else:
-      self.convolution = torch.nn.ConvTranspose2d(
+      self.tiny_convolution = nn.ConvTranspose2d(
         in_channels=16,
         out_channels=16,
         kernel_size=(2, 2),
@@ -458,7 +457,6 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         groups=1,
         bias=True,
         dilation=(1, 1),
-        padding_mode="zeros",
       )
 
     self.tiny_norm = nn.BatchNorm2d(
@@ -471,8 +469,8 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
     self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states: torch.Tensor):
-    hidden_states = self.convolution(hidden_states)
-    hidden_states = to_tiny(hidden_states)
+    if type(hidden_states) != Tensor: hidden_states = to_tiny(hidden_states)
+    hidden_states = self.tiny_convolution(hidden_states)
     hidden_states = self.tiny_norm(hidden_states)
     hidden_states = hidden_states.relu()
     hidden_states = to_torch(hidden_states)
