@@ -511,14 +511,14 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       self.token_conv.weight.data.copy_(p.token_conv.weight.data)
       self.token_conv.bias.data.copy_(p.token_conv.bias.data)
     else:
-      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=token_conv_in_channels or p.token_conv.convolution.in_channels)
+      self.token_conv = tiny_PPLCNetV4ConvLayer(p.token_conv, ReLU=ReLu, conv_in_channels=token_conv_in_channels or p.token_conv.convolution.in_channels, conv_out_channels=p.token_conv.convolution.out_channels)
     if tok_sq:
       self.token_squeeze_excitation = None
     else:
       self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(p.token_squeeze_excitation)
 
-    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(p.channel_conv1, ReLU=False, conv_in_channels=p.channel_conv1.convolution.in_channels)
-    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(p.channel_conv2, ReLU=False, conv_in_channels=p.channel_conv2.convolution.in_channels)
+    self.channel_conv1 = tiny_PPLCNetV4ConvLayer(p.channel_conv1, ReLU=False, conv_in_channels=p.channel_conv1.convolution.in_channels, conv_out_channels=p.channel_conv1.convolution.out_channels)
+    self.channel_conv2 = tiny_PPLCNetV4ConvLayer(p.channel_conv2, ReLU=False, conv_in_channels=p.channel_conv2.convolution.in_channels, conv_out_channels=p.channel_conv2.convolution.out_channels)
     self.channel_act_fn = torch.nn.GELU()
     self.has_residual = has_residual
 
@@ -540,10 +540,10 @@ class tiny_PPLCNetV4Block():
     return hidden_states
 
 class tiny_PPLCNetV4ConvLayer():
-  def __init__(self, p, ReLU=True, conv_in_channels=32):
+  def __init__(self, p, ReLU=True, conv_in_channels=32, conv_out_channels=64):
     self.convolution = torch.nn.Conv2d(
         in_channels=conv_in_channels,
-        out_channels=p.convolution.out_channels,
+        out_channels=conv_out_channels,
         kernel_size=p.convolution.kernel_size,
         stride=p.convolution.stride,
         padding=p.convolution.padding,
@@ -582,8 +582,8 @@ class tiny_PPLCNetV4ConvLayer():
 
 class tiny_PPLCNetV4SmallStem():
   def __init__(self, p):
-    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False, conv_in_channels=3)
-    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False, conv_in_channels=24)
+    self.conv1 = tiny_PPLCNetV4ConvLayer(p.conv1, ReLU=False, conv_in_channels=3, conv_out_channels=p.conv1.convolution.out_channels)
+    self.conv2 = tiny_PPLCNetV4ConvLayer(p.conv2, ReLU=False, conv_in_channels=24, conv_out_channels=p.conv2.convolution.out_channels)
     self.act_fn = torch.nn.GELU()
 
   def __call__(self, hidden_states):
@@ -594,14 +594,14 @@ class tiny_PPLCNetV4SmallStem():
 
 class tiny_PPLCNetV4LargeStem():
   def __init__(self, p):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3)
-    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels)
-    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels)
+    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3, conv_out_channels=p.stem1.convolution.out_channels)
+    self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels, conv_out_channels=p.stem2a.convolution.out_channels)
+    self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels, conv_out_channels=p.stem2b.convolution.out_channels)
 
     self.pool = torch.nn.MaxPool2d(kernel_size=2, stride=1, padding=0, dilation=1, return_indices=False, ceil_mode=True)
     
-    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True, conv_in_channels=p.stem3.convolution.in_channels)
-    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True, conv_in_channels=p.stem4.convolution.in_channels)
+    self.stem3 = tiny_PPLCNetV4ConvLayer(p.stem3, ReLU=True, conv_in_channels=p.stem3.convolution.in_channels, conv_out_channels=p.stem3.convolution.out_channels)
+    self.stem4 = tiny_PPLCNetV4ConvLayer(p.stem4, ReLU=True, conv_in_channels=p.stem4.convolution.in_channels, conv_out_channels=p.stem4.convolution.out_channels)
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
