@@ -33,6 +33,7 @@ def copy_weights(dst, src):
     except (AttributeError, IndexError, KeyError):
       continue
 
+    # Copy regular PyTorch parameters and buffers
     if isinstance(dst_module, torch.nn.Module):
       dst_params = dict(dst_module.named_parameters(recurse=False))
       for name, src_param in src_module.named_parameters(recurse=False):
@@ -45,6 +46,22 @@ def copy_weights(dst, src):
           dst_buffers[name].data.copy_(src_buffer.data)
 
       dst_module.train(src_module.training)
+
+    # Copy parameters into tiny_ counterparts on this same module
+    for name, src_param in src_module.named_parameters(recurse=False):
+      tiny_name = f"tiny_{name}"
+      if hasattr(dst_module, tiny_name):
+        setattr(dst_module, tiny_name, to_tiny(src_param))
+
+    # Also support tiny_ modules, e.g. tiny_conv_final
+    for name, src_child in src_module.named_children():
+      tiny_name = f"tiny_{name}"
+      if hasattr(dst_module, tiny_name):
+        tiny_child = getattr(dst_module, tiny_name)
+
+        for param_name, src_param in src_child.named_parameters(recurse=False):
+          if hasattr(tiny_child, param_name):
+            setattr(tiny_child, param_name, to_tiny(src_param))
 
 
 # PPLCNetV4 block configs.  Each layer is
@@ -1201,10 +1218,9 @@ def load_ocr(size="small"):
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
 
-  # copy stuff to tinygrad
-  
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
+  # copy stuff to tinygrad, copy weights should do it now hopefully
+  #ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
+  #ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
 
   return ocr2
 
