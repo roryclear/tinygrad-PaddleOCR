@@ -193,7 +193,7 @@ class tiny_PPOCRV6RecForTextRecognition():
     self.model = tiny_PPOCRV6RecHead(p.model)
 
     if type(p.model.backbone.encoder.convolution).__name__ == "PPLCNetV4LargeStem":
-      self.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p.model.backbone.encoder.convolution)
+      self.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p.model.backbone.encoder.convolution, stem1_out_ch=48 if size == "small" else 64)
     else:
       self.model.backbone.encoder.convolution = tiny_PPLCNetV4SmallStem(p.model.backbone.encoder.convolution)
 
@@ -593,8 +593,8 @@ class tiny_PPLCNetV4SmallStem():
     return hidden_states
 
 class tiny_PPLCNetV4LargeStem():
-  def __init__(self, p):
-    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3, conv_out_channels=p.stem1.convolution.out_channels)
+  def __init__(self, p, stem1_out_ch=16):
+    self.stem1 = tiny_PPLCNetV4ConvLayer(p.stem1, ReLU=True, conv_in_channels=3, conv_out_channels=stem1_out_ch)
     self.stem2a = tiny_PPLCNetV4ConvLayer(p.stem2a, ReLU=True, conv_in_channels=p.stem2a.convolution.in_channels, conv_out_channels=p.stem2a.convolution.out_channels)
     self.stem2b = tiny_PPLCNetV4ConvLayer(p.stem2b, ReLU=True, conv_in_channels=p.stem2b.convolution.in_channels, conv_out_channels=p.stem2b.convolution.out_channels)
 
@@ -1012,7 +1012,8 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[1], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(p.blocks[2], conv2d=True, tok_sq=True, ReLu=False, has_residual=True, token_conv_in_channels=None))
 
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution)
+  #print(ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution.stem1.convolution.out_channels, "FFS",size)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution, stem1_out_ch=16)
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
@@ -1027,10 +1028,6 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_up.convolution.bias.data)
 
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data.copy_(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_down.convolution.weight.data)
-
-  #for i in range(len(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks)):
-  #  for j in range(len(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks[i].blocks)):
-  #    print(i,j, "ffs")
 
   return ocr2
 
