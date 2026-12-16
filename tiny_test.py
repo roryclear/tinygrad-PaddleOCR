@@ -32,6 +32,48 @@ class PaddleOCR:
     else:
       with open("character_list.pkl", "rb") as f: self.character_list = pickle.load(f)
 
+  def __call__(self, input):
+    image = read(input)
+    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    raw_img = Image.fromarray(raw_img)
+    pixel_values, target_sizes = preprocess(image=raw_img)
+
+    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
+    hidden_states = (hidden_state,)
+
+    for block in ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
+      hidden_state = block(hidden_state)
+      hidden_states += (hidden_state,)
+
+    hidden_state = ()
+    # stage_names from ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
+    for i in range(1, 5): hidden_state += (hidden_states[i],)
+
+    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
+    logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+
+    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
+    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+
+    det_results = polys[0]
+
+    dt_boxes = np.array(det_results)
+    all_subs = []
+
+    for bno in range(len(dt_boxes)):
+      tmp_box = copy.deepcopy(dt_boxes[bno])
+      img_crop = get_minarea_rect_crop(image, tmp_box)
+      all_subs.append(img_crop)
+
+    rec_results = []
+    for sub in all_subs:
+      img = Image.fromarray(sub)
+      pixel_values = image_processor_preprocess(img=img)
+      logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
+      res = post_process_text_recognition(ocr2.character_list, logits)
+      rec_results.append(res)
+    return rec_results
+
 import pickle
 
 # PPLCNetV4 block configs.  Each layer is
@@ -775,77 +817,35 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   return head_outputs.last_hidden_state
        
 
-def ocr_inf(input):
-  image = read(input)
-  raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-  raw_img = Image.fromarray(raw_img)
-  pixel_values, target_sizes = preprocess(image=raw_img)
-
-  hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
-  hidden_states = (hidden_state,)
-
-  for block in ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
-    hidden_state = block(hidden_state)
-    hidden_states += (hidden_state,)
-
-  hidden_state = ()
-  # stage_names from ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
-  for i in range(1, 5): hidden_state += (hidden_states[i],)
-
-  hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
-  logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
-
-  predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
-  polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
-
-  det_results = polys[0]
-
-  dt_boxes = np.array(det_results)
-  all_subs = []
-
-  for bno in range(len(dt_boxes)):
-    tmp_box = copy.deepcopy(dt_boxes[bno])
-    img_crop = get_minarea_rect_crop(image, tmp_box)
-    all_subs.append(img_crop)
-
-  rec_results = []
-  for sub in all_subs:
-    img = Image.fromarray(sub)
-    pixel_values = image_processor_preprocess(img=img)
-    logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
-    res = post_process_text_recognition(ocr2.character_list, logits)
-    rec_results.append(res)
-  return rec_results
-
 ocr2 = PaddleOCR("small")
-result = ocr_inf("zonda.jpg")
+result = ocr2("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
-result = ocr_inf("f1.jpg")
+result = ocr2("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
-result = ocr_inf("tiguan.png")
+result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
 
 ocr2 = PaddleOCR("tiny")
-result = ocr_inf("zonda.jpg")
+result = ocr2("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
-result = ocr_inf("f1.jpg")
+result = ocr2("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
-result = ocr_inf("tiguan.png")
+result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
 
 ocr2 = PaddleOCR("medium")
-result = ocr_inf("zonda.jpg")
+result = ocr2("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
-result = ocr_inf("f1.jpg")
+result = ocr2("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMW Japan']
-result = ocr_inf("tiguan.png")
+result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
