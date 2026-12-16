@@ -27,41 +27,49 @@ def copy_weights(dst, src):
         obj = getattr(obj, part)
     return obj
 
+  def copy_torch(dst_module, src_module):
+    if not isinstance(dst_module, torch.nn.Module):
+      return
+
+    dst_params = dict(dst_module.named_parameters(recurse=False))
+    for name, src_param in src_module.named_parameters(recurse=False):
+      if name in dst_params:
+        dst_params[name].data.copy_(src_param.data)
+
+    dst_buffers = dict(dst_module.named_buffers(recurse=False))
+    for name, src_buffer in src_module.named_buffers(recurse=False):
+      if name in dst_buffers:
+        dst_buffers[name].data.copy_(src_buffer.data)
+
+    dst_module.train(src_module.training)
+
+  def copy_tiny(dst_module, src_module):
+    # Copy parameters
+    for name, src_param in src_module.named_parameters(recurse=False):
+      if hasattr(dst_module, name):
+        setattr(dst_module, name, to_tiny(src_param))
+
+    # Copy buffers
+    for name, src_buffer in src_module.named_buffers(recurse=False):
+      if hasattr(dst_module, name):
+        setattr(dst_module, name, to_tiny(src_buffer))
+
   for path, src_module in src.named_modules():
     try:
-      dst_module = dst if path == "" else resolve(dst, path)
+      dst_module = dst if not path else resolve(dst, path)
     except (AttributeError, IndexError, KeyError):
       continue
 
-    # Copy regular PyTorch parameters and buffers
-    if isinstance(dst_module, torch.nn.Module):
-      dst_params = dict(dst_module.named_parameters(recurse=False))
-      for name, src_param in src_module.named_parameters(recurse=False):
-        if name in dst_params:
-          dst_params[name].data.copy_(src_param.data)
+    # Regular PyTorch weights
+    copy_torch(dst_module, src_module)
 
-      dst_buffers = dict(dst_module.named_buffers(recurse=False))
-      for name, src_buffer in src_module.named_buffers(recurse=False):
-        if name in dst_buffers:
-          dst_buffers[name].data.copy_(src_buffer.data)
-
-      dst_module.train(src_module.training)
-
-    # Copy parameters into tiny_ counterparts on this same module
-    for name, src_param in src_module.named_parameters(recurse=False):
-      tiny_name = f"tiny_{name}"
-      if hasattr(dst_module, tiny_name):
-        setattr(dst_module, tiny_name, to_tiny(src_param))
-
-    # Also support tiny_ modules, e.g. tiny_conv_final
+    # Look for tiny_ versions of each child module
     for name, src_child in src_module.named_children():
       tiny_name = f"tiny_{name}"
-      if hasattr(dst_module, tiny_name):
-        tiny_child = getattr(dst_module, tiny_name)
 
-        for param_name, src_param in src_child.named_parameters(recurse=False):
-          if hasattr(tiny_child, param_name):
-            setattr(tiny_child, param_name, to_tiny(src_param))
+      if hasattr(dst_module, tiny_name):
+        tiny_module = getattr(dst_module, tiny_name)
+        copy_tiny(tiny_module, src_child)
 
 
 # PPLCNetV4 block configs.  Each layer is
@@ -453,21 +461,21 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         padding_mode="zeros",
       )
 
-    self.norm = torch.nn.BatchNorm2d(
-      num_features=16,
-      eps=1e-5,
-      momentum=0.1,
-      affine=True,
-      bias=True,
-      track_running_stats=True,
+    self.tiny_norm = nn.BatchNorm2d(
+        16,
+        eps=1e-5,
+        affine=True,
+        track_running_stats=True,
     )
 
     self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.convolution(hidden_states)
-    hidden_states = self.norm(hidden_states)
-    hidden_states = self.act_fn(hidden_states)
+    hidden_states = to_tiny(hidden_states)
+    hidden_states = self.tiny_norm(hidden_states)
+    hidden_states = hidden_states.relu()
+    hidden_states = to_torch(hidden_states)
     return hidden_states
 
 def to_tiny(x): return Tensor(x.detach().numpy())
