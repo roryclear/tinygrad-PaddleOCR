@@ -473,7 +473,6 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
     hidden_states = self.tiny_convolution(hidden_states)
     hidden_states = self.tiny_norm(hidden_states)
     hidden_states = hidden_states.relu()
-    hidden_states = to_torch(hidden_states)
     return hidden_states
 
 def to_tiny(x): return Tensor(x.detach().numpy())
@@ -499,12 +498,12 @@ class tiny_PPOCRV6SmallDetHead():
     )
     
   def __call__(self, hidden_states: torch.Tensor):
+    hidden_states = to_tiny(hidden_states)
     hidden_states = self.conv_down(hidden_states)
     hidden_states = self.conv_up(hidden_states)
-    hidden_states = to_tiny(hidden_states)
     hidden_states = self.tiny_conv_final(hidden_states)
+    hidden_states = hidden_states.sigmoid()
     hidden_states = to_torch(hidden_states)
-    hidden_states = torch.sigmoid(hidden_states)
     return hidden_states
 
 
