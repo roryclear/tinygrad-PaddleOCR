@@ -743,16 +743,15 @@ class tiny_PPLCNetV4Block():
 
 class tiny_PPLCNetV4ConvLayer():
   def __init__(self, in_channels, out_channels, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), groups=1, ReLU=True):
-    self.convolution = torch.nn.Conv2d(
-        in_channels=in_channels,
-        out_channels=out_channels,
-        kernel_size=kernel_size,
-        stride=stride,
-        padding=padding,
-        dilation=(1, 1),
-        groups=groups,
-        bias=False,
-        padding_mode="zeros",
+    self.tiny_convolution = nn.Conv2d(
+      in_channels=in_channels,
+      out_channels=out_channels,
+      kernel_size=kernel_size,
+      stride=stride,
+      padding=padding,
+      dilation=1,
+      groups=groups,
+      bias=False,
     )
     self.normalization = torch.nn.BatchNorm2d(
       num_features=out_channels,
@@ -765,7 +764,9 @@ class tiny_PPLCNetV4ConvLayer():
     self.activation = torch.nn.ReLU() if ReLU else torch.nn.Identity()
 
   def __call__(self, input):
-    hidden_state = self.convolution(input)
+    if type(input) != Tensor: input = to_tiny(input)
+    hidden_state = self.tiny_convolution(input)
+    hidden_state = to_torch(hidden_state)
     hidden_state = self.normalization(hidden_state)
     hidden_state = self.activation(hidden_state)
     return hidden_state
