@@ -46,46 +46,6 @@ class tiny_PPOCRV6RecHead():
   def __init__(self, p):
     self.backbone = tiny_PPLCNetV4Backbone()
 
-    if type(p.backbone.encoder.convolution).__name__ == "PPLCNetV4LargeStem":
-      self.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p.backbone.encoder.convolution)
-    else:
-      self.backbone.encoder.convolution = tiny_PPLCNetV4SmallStem(p.backbone.encoder.convolution)
-
-    self.backbone.encoder.blocks = []
-    self.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.backbone.encoder.blocks[0].blocks = []
-    px = p.backbone.encoder.blocks[0]
-    self.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
-
-
-    self.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.backbone.encoder.blocks[1].blocks = []
-    px = p.backbone.encoder.blocks[1]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-    self.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.backbone.encoder.blocks[2].blocks = []
-    px = p.backbone.encoder.blocks[2]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-    self.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
-    self.backbone.encoder.blocks[3].blocks = []
-    px = p.backbone.encoder.blocks[3]
-    for i in range(len(px.blocks)):
-      token_conv_in_channels = None
-      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
-      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
-      self.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
-
-
   def __call__(self, pixel_values):
     hidden_state = self.backbone(pixel_values)[-1]
     hidden_state = F.avg_pool2d(hidden_state, (3, 2))
@@ -231,6 +191,47 @@ class tiny_PPOCRV6SmallRecHead():
 class tiny_PPOCRV6RecForTextRecognition():
   def __init__(self, p):
     self.model = tiny_PPOCRV6RecHead(p.model)
+
+    if type(p.model.backbone.encoder.convolution).__name__ == "PPLCNetV4LargeStem":
+      self.model.backbone.encoder.convolution = tiny_PPLCNetV4LargeStem(p.model.backbone.encoder.convolution)
+    else:
+      self.model.backbone.encoder.convolution = tiny_PPLCNetV4SmallStem(p.model.backbone.encoder.convolution)
+
+    self.model.backbone.encoder.blocks = []
+    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
+    self.model.backbone.encoder.blocks[0].blocks = []
+    px = p.model.backbone.encoder.blocks[0]
+    self.model.backbone.encoder.blocks[0].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[0], conv2d=True, tok_sq=False, ReLu=False, has_residual=True, token_conv_in_channels=None))
+
+
+    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
+    self.model.backbone.encoder.blocks[1].blocks = []
+    px = p.model.backbone.encoder.blocks[1]
+    for i in range(len(px.blocks)):
+      token_conv_in_channels = None
+      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
+      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
+      self.model.backbone.encoder.blocks[1].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
+
+    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
+    self.model.backbone.encoder.blocks[2].blocks = []
+    px = p.model.backbone.encoder.blocks[2]
+    for i in range(len(px.blocks)):
+      token_conv_in_channels = None
+      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
+      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
+      self.model.backbone.encoder.blocks[2].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
+
+    self.model.backbone.encoder.blocks.append(tiny_PPLCNetV4Block())
+    self.model.backbone.encoder.blocks[3].blocks = []
+    px = p.model.backbone.encoder.blocks[3]
+    for i in range(len(px.blocks)):
+      token_conv_in_channels = None
+      conv2d = type(px.blocks[i].token_conv) == torch.nn.Conv2d
+      if not conv2d: token_conv_in_channels = px.blocks[i].token_conv.convolution.in_channels
+      self.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
+
+
     if type(p.head).__name__ == "PPOCRV6SmallRecHead":
       self.head = tiny_PPOCRV6SmallRecHead(p.head)
     else:
