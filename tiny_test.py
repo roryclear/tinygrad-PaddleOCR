@@ -8,68 +8,55 @@ import torch
 from functools import partial
 import math
 import copy
-from tinygrad import Tensor, nn
+from tinygrad import Tensor, nn, dtypes
+from tinygrad.nn.state import safe_save, safe_load, get_state_dict, load_state_dict
 
 # f9df7d6425d7e54db702c5d58c30857b9f20de76 slopcopy
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
-import torch.nn.functional as F
 
 class Blank: pass
 
 import pickle
 
 def copy_weights(dst, src):
-  def resolve(obj, path):
-    for part in path.split("."):
-      if isinstance(obj, (list, tuple, torch.nn.ModuleList)):
-        obj = obj[int(part)]
+  def copy_params(dst_module, src_module):
+    src_vals = dict(src_module.named_parameters(recurse=False))
+    src_vals.update(dict(src_module.named_buffers(recurse=False)))
+    for name, src_val in src_vals.items():
+      if not hasattr(dst_module, name):
+        continue
+      dst_val = getattr(dst_module, name)
+      if isinstance(dst_val, torch.Tensor):
+        dst_val.data.copy_(src_val.data)
       else:
-        obj = getattr(obj, part)
-    return obj
+        setattr(dst_module, name, to_tiny(src_val))
 
-  def copy_torch(dst_module, src_module):
-    if not isinstance(dst_module, torch.nn.Module):
-      return
+  def get_child(obj, name):
+    if obj is None:
+      return None
+    if isinstance(obj, (list, tuple)):
+      idx = int(name)
+      return obj[idx] if 0 <= idx < len(obj) else None
+    for candidate in (f"tiny_{name}", name):
+      if hasattr(obj, candidate):
+        return getattr(obj, candidate)
+    return None
 
-    dst_params = dict(dst_module.named_parameters(recurse=False))
-    for name, src_param in src_module.named_parameters(recurse=False):
-      if name in dst_params:
-        dst_params[name].data.copy_(src_param.data)
+  def walk(dst_obj, src_obj):
+    if isinstance(src_obj, torch.nn.Module):
+      if dst_obj is not None:
+        copy_params(dst_obj, src_obj)
+      for name, src_child in src_obj.named_children():
+        dst_child = get_child(dst_obj, name)
+        if dst_child is not None:
+          walk(dst_child, src_child)
+    elif isinstance(src_obj, (list, tuple)):
+      for i, src_child in enumerate(src_obj):
+        dst_child = get_child(dst_obj, str(i))
+        if dst_child is not None:
+          walk(dst_child, src_child)
 
-    dst_buffers = dict(dst_module.named_buffers(recurse=False))
-    for name, src_buffer in src_module.named_buffers(recurse=False):
-      if name in dst_buffers:
-        dst_buffers[name].data.copy_(src_buffer.data)
-
-    dst_module.train(src_module.training)
-
-  def copy_tiny(dst_module, src_module):
-    # Copy parameters
-    for name, src_param in src_module.named_parameters(recurse=False):
-      if hasattr(dst_module, name):
-        setattr(dst_module, name, to_tiny(src_param))
-
-    # Copy buffers
-    for name, src_buffer in src_module.named_buffers(recurse=False):
-      if hasattr(dst_module, name):
-        setattr(dst_module, name, to_tiny(src_buffer))
-
-  for path, src_module in src.named_modules():
-    try:
-      dst_module = dst if not path else resolve(dst, path)
-    except (AttributeError, IndexError, KeyError):
-      continue
-
-    # Regular PyTorch weights
-    copy_torch(dst_module, src_module)
-
-    # Look for tiny_ versions of each child module
-    for name, src_child in src_module.named_children():
-      tiny_name = f"tiny_{name}"
-
-      if hasattr(dst_module, tiny_name):
-        tiny_module = getattr(dst_module, tiny_name)
-        copy_tiny(tiny_module, src_child)
+  walk(dst, src)
 
 
 # PPLCNetV4 block configs.  Each layer is
@@ -171,7 +158,7 @@ class tiny_PPLCNetV4Encoder():
     self.convolution = convolution
     self.blocks = blocks
 
-  def __call__(self, pixel_values: torch.Tensor):
+  def __call__(self, pixel_values: Tensor):
     ret = [] # just guessed this is how it works...test passes
     hidden_state = self.convolution(pixel_values)
     ret.append(hidden_state)
@@ -185,7 +172,7 @@ class tiny_PPLCNetV4Backbone():
     self.encoder = encoder
 
 
-  def __call__(self, pixel_values: torch.Tensor):
+  def __call__(self, pixel_values: Tensor):
     hidden_states = self.encoder(pixel_values)
     feature_maps = ()
     for i in range(5): feature_maps += (hidden_states[i],) # todo just output the sum instead of a list from tiny_PPLCNetV4Encoder
@@ -197,68 +184,67 @@ class tiny_PPOCRV6RecHead():
 
   def __call__(self, pixel_values):
     hidden_state = self.backbone(pixel_values)[-1]
-    hidden_state = F.avg_pool2d(hidden_state, (3, 2))
+    hidden_state = hidden_state.avg_pool2d((3, 2))
     return hidden_state
 
 class tiny_PPOCRV6TinyRecHead():
   def __init__(self):
-    self.act_fn = torch.nn.Hardswish()
-    self.fc1 = torch.nn.Linear(160, 80, bias=True)
-    self.fc2 = torch.nn.Linear(80, 6906, bias=True)
+    self.tiny_fc1 = nn.Linear(160, 80, bias=True)
+    self.tiny_fc2 = nn.Linear(80, 6906, bias=True)
 
-    self.norm1 = torch.nn.BatchNorm1d(
-      num_features=160,
+    self.tiny_norm1 = nn.BatchNorm(
+      sz=160,
       eps=1e-5,
       momentum=0.1,
       affine=True,
       track_running_stats=True
     )
 
-    self.norm2 = torch.nn.BatchNorm1d(
-      num_features=160,
+    self.tiny_norm2 = nn.BatchNorm(
+      sz=160,
       eps=1e-5,
       momentum=0.1,
       affine=True,
       track_running_stats=True
     )
 
-    self.conv1 = torch.nn.Conv1d(
+    self.tiny_conv1 = nn.Conv1d(
       in_channels=160,
       out_channels=160,
-      kernel_size=(5,),
-      stride=(1,),
-      padding=(2,),
-      dilation=(1,),
+      kernel_size=5,
+      stride=1,
+      padding=2,
+      dilation=1,
       groups=160,
       bias=False,
-      padding_mode="zeros"
     )
 
-    self.conv2 = torch.nn.Conv1d(
+    self.tiny_conv2 = nn.Conv1d(
       in_channels=160,
       out_channels=160,
-      kernel_size=(1,),
-      stride=(1,),
-      padding=(0,),
-      dilation=(1,),
+      kernel_size=1,
+      stride=1,
+      padding=0,
+      dilation=1,
       groups=1,
       bias=False,
-      padding_mode="zeros"
     )
 
-  def __call__(self, hidden_states: torch.Tensor):
+  def __call__(self, hidden_states: Tensor):
     hidden_states = hidden_states.squeeze(2)
-    hidden_states = self.act_fn(self.norm1(self.conv1(hidden_states)))
-    hidden_states = self.act_fn(self.norm2(self.conv2(hidden_states)))
+    hidden_states = self.tiny_conv1(hidden_states)
+    hidden_states = self.tiny_norm1(hidden_states).hardswish()
+    hidden_states = self.tiny_conv2(hidden_states)
+    hidden_states = self.tiny_norm2(hidden_states).hardswish()
     hidden_states = hidden_states.transpose(1, 2)
-    hidden_states = self.fc1(hidden_states)
-    hidden_states = self.fc2(hidden_states)
-    hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
+    hidden_states = self.tiny_fc1(hidden_states)
+    hidden_states = self.tiny_fc2(hidden_states)
+    hidden_states = hidden_states.softmax(axis=2, dtype=dtypes.float32).cast(hidden_states.dtype)
     return hidden_states
 
 class tiny_PPOCRV6SmallRecConvLayer():
   def __init__(self, in_channels, out_channels, kernel_size=(3, 3), groups=1):
-    self.convolution = torch.nn.Conv2d(
+    self.tiny_convolution = nn.Conv2d(
       in_channels=in_channels,
       out_channels=out_channels,
       kernel_size=kernel_size,
@@ -267,21 +253,19 @@ class tiny_PPOCRV6SmallRecConvLayer():
       dilation=(1, 1),
       groups=groups,
       bias=False,
-      padding_mode="zeros",
     )
-    self.normalization = torch.nn.BatchNorm2d(
-      num_features=out_channels,
+    self.tiny_normalization = nn.BatchNorm(
+      sz=out_channels,
       eps=1e-5,
       momentum=0.1,
       affine=True,
       track_running_stats=True,
     )
-    self.activation = torch.nn.SiLU()
 
   def __call__(self, hidden_states):
-    hidden_states = self.convolution(hidden_states)
-    hidden_states = self.normalization(hidden_states)
-    hidden_states = self.activation(hidden_states)
+    hidden_states = self.tiny_convolution(hidden_states)
+    hidden_states = self.tiny_normalization(hidden_states)
+    hidden_states = hidden_states.silu()
     return hidden_states
 
 
@@ -290,55 +274,51 @@ class tiny_PPOCRV6SmallRecAttention():
     self.num_heads = num_heads
     self.head_dim = embed_dim // num_heads
     self.scale = self.head_dim ** -0.5
-    self.qkv = torch.nn.Linear(embed_dim, 3 * embed_dim, bias=True)
-    self.projection = torch.nn.Linear(embed_dim, embed_dim, bias=True)
+    self.tiny_qkv = nn.Linear(embed_dim, 3 * embed_dim, bias=True)
+    self.tiny_projection = nn.Linear(embed_dim, embed_dim, bias=True)
 
   def __call__(self, hidden_states):
-    bsz, tgt_len, embed_dim = hidden_states.size()
-    mixed_qkv = self.qkv(hidden_states)
+    bsz, tgt_len, embed_dim = hidden_states.shape
+    mixed_qkv = self.tiny_qkv(hidden_states)
     mixed_qkv = mixed_qkv.reshape(bsz, tgt_len, 3, self.num_heads, embed_dim // self.num_heads).permute(2, 0, 3, 1, 4)
     query_states, key_states, value_states = mixed_qkv[0], mixed_qkv[1], mixed_qkv[2]
 
-    attn_weights = torch.matmul(query_states, key_states.transpose(-1, -2)) * self.scale
-    attn_weights = F.softmax(attn_weights, dim=-1)
-    attn_output = torch.matmul(attn_weights, value_states)
+    attn_weights = query_states.matmul(key_states.transpose(-1, -2)) * self.scale
+    attn_weights = attn_weights.softmax(axis=-1)
+    attn_output = attn_weights.matmul(value_states)
     attn_output = attn_output.transpose(1, 2).contiguous()
     attn_output = attn_output.reshape(bsz, tgt_len, -1).contiguous()
-    attn_output = self.projection(attn_output)
+    attn_output = self.tiny_projection(attn_output)
     return attn_output
 
 
 class tiny_PPOCRV6SmallRecMLP():
   def __init__(self, in_features, hidden_features):
-    self.fc1 = torch.nn.Linear(in_features, hidden_features, bias=True)
-    self.activation = torch.nn.SiLU()
-    self.fc2 = torch.nn.Linear(hidden_features, in_features, bias=True)
-    self.drop = torch.nn.Dropout(p=0.0)
+    self.tiny_fc1 = nn.Linear(in_features, hidden_features, bias=True)
+    self.tiny_fc2 = nn.Linear(hidden_features, in_features, bias=True)
 
   def __call__(self, hidden_state):
-    hidden_state = self.fc1(hidden_state)
-    hidden_state = self.activation(hidden_state)
-    hidden_state = self.drop(hidden_state)
-    hidden_state = self.fc2(hidden_state)
-    hidden_state = self.drop(hidden_state)
+    hidden_state = self.tiny_fc1(hidden_state)
+    hidden_state = hidden_state.silu()
+    hidden_state = self.tiny_fc2(hidden_state)
     return hidden_state
 
 
 class tiny_PPOCRV6SmallRecBlock():
   def __init__(self, embed_dim, num_heads, mlp_ratio):
     self.self_attn = tiny_PPOCRV6SmallRecAttention(embed_dim, num_heads)
-    self.layer_norm1 = torch.nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True, bias=True)
+    self.tiny_layer_norm1 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
     self.mlp = tiny_PPOCRV6SmallRecMLP(embed_dim, int(embed_dim * mlp_ratio))
-    self.layer_norm2 = torch.nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True, bias=True)
+    self.tiny_layer_norm2 = nn.LayerNorm(embed_dim, eps=1e-6, elementwise_affine=True)
 
   def __call__(self, hidden_states):
     residual = hidden_states
-    hidden_states = self.layer_norm1(hidden_states)
+    hidden_states = self.tiny_layer_norm1(hidden_states)
     hidden_states = self.self_attn(hidden_states)
     hidden_states = residual + hidden_states
 
     residual = hidden_states
-    hidden_states = self.layer_norm2(hidden_states)
+    hidden_states = self.tiny_layer_norm2(hidden_states)
     hidden_states = self.mlp(hidden_states)
     hidden_states = residual + hidden_states
     return hidden_states
@@ -357,14 +337,13 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
       for _ in range(depth)
     ]
 
-    self.norm = torch.nn.LayerNorm(
+    self.tiny_norm = nn.LayerNorm(
         normalized_shape=hidden_size,
         eps=layer_norm_eps,
         elementwise_affine=True,
-        bias=True
     )
 
-  def __call__(self, hidden_states: torch.Tensor):
+  def __call__(self, hidden_states: Tensor):
     residual = self.conv_block[0](hidden_states)
 
     hidden_states = self.conv_block[1](hidden_states)
@@ -374,8 +353,8 @@ class tiny_PPOCRV6SmallRecEncoderWithSVTR():
     hidden_states = hidden_states.flatten(2).transpose(1, 2)
     for block in self.svtr_block: hidden_states = block(hidden_states)
 
-    hidden_states = self.norm(hidden_states)
-    hidden_states = hidden_states.view(batch_size, height, width, channels).permute(0, 3, 1, 2)
+    hidden_states = self.tiny_norm(hidden_states)
+    hidden_states = hidden_states.reshape(batch_size, height, width, channels).permute(0, 3, 1, 2)
     hidden_states = hidden_states + residual
     hidden_states = hidden_states.squeeze(2).transpose(1, 2)
 
@@ -394,12 +373,12 @@ class tiny_PPOCRV6SmallRecHead():
       conv_kernel_size=conv_kernel_size,
       layer_norm_eps=layer_norm_eps,
     )
-    self.head = torch.nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
+    self.tiny_head = nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
 
-  def __call__(self, hidden_states: torch.Tensor):
+  def __call__(self, hidden_states: Tensor):
     outputs = self.encoder(hidden_states)
-    hidden_states = self.head(outputs)
-    hidden_states = F.softmax(hidden_states, dim=2, dtype=torch.float32).to(hidden_states.dtype)
+    hidden_states = self.tiny_head(outputs)
+    hidden_states = hidden_states.softmax(axis=2, dtype=dtypes.float32).cast(hidden_states.dtype)
     return hidden_states
 
 class tiny_PPOCRV6RecForTextRecognition():
@@ -466,18 +445,13 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
         track_running_stats=True,
     )
 
-    self.act_fn = torch.nn.modules.activation.ReLU()
-
-  def __call__(self, hidden_states: torch.Tensor):
-    if type(hidden_states) != Tensor: hidden_states = to_tiny(hidden_states)
+  def __call__(self, hidden_states: Tensor):
     hidden_states = self.tiny_convolution(hidden_states)
     hidden_states = self.tiny_norm(hidden_states)
     hidden_states = hidden_states.relu()
     return hidden_states
 
 def to_tiny(x): return Tensor(x.detach().numpy())
-
-def to_torch(x): return torch.Tensor(x.numpy())
 
 
 class tiny_PPOCRV6SmallDetHead():
@@ -497,19 +471,17 @@ class tiny_PPOCRV6SmallDetHead():
     dilation=1,
     )
     
-  def __call__(self, hidden_states: torch.Tensor):
-    hidden_states = to_tiny(hidden_states)
+  def __call__(self, hidden_states: Tensor):
     hidden_states = self.conv_down(hidden_states)
     hidden_states = self.conv_up(hidden_states)
     hidden_states = self.tiny_conv_final(hidden_states)
     hidden_states = hidden_states.sigmoid()
-    hidden_states = to_torch(hidden_states)
     return hidden_states
 
 
 class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
   def __init__(self):
-    self.depthwise_convolution = torch.nn.Conv2d(
+    self.tiny_depthwise_convolution = nn.Conv2d(
       in_channels=64,
       out_channels=64,
       kernel_size=(5, 5),
@@ -518,10 +490,9 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
       dilation=(1, 1),
       groups=64,
       bias=True,
-      padding_mode="zeros",
     )
 
-    self.pointwise_convolution = torch.nn.Conv2d(
+    self.tiny_pointwise_convolution = nn.Conv2d(
       in_channels=64,
       out_channels=16,
       kernel_size=(1, 1),
@@ -530,21 +501,18 @@ class tiny_PPOCRV6SmallDetDepthwiseSeparableConvLayer():
       dilation=(1, 1),
       groups=1,
       bias=False,
-      padding_mode="zeros",
     )
     self.squeeze_excitation_module = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=16, reduced=4)
 
-  def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
-    hidden_states = self.depthwise_convolution(hidden_states)
-    hidden_states = self.pointwise_convolution(hidden_states)
+  def __call__(self, hidden_states: Tensor) -> Tensor:
+    hidden_states = self.tiny_depthwise_convolution(hidden_states)
+    hidden_states = self.tiny_pointwise_convolution(hidden_states)
     hidden_states = hidden_states + self.squeeze_excitation_module(hidden_states)
     return hidden_states
 
 class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
   def __init__(self, channels, reduced):
-    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
-
-    self.conv1 = torch.nn.Conv2d(
+    self.tiny_conv1 = nn.Conv2d(
       in_channels=channels,
       out_channels=reduced,
       kernel_size=(1, 1),
@@ -553,10 +521,9 @@ class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
       dilation=(1, 1),
       groups=1,
       bias=True,
-      padding_mode="zeros",
     )
 
-    self.conv2 = torch.nn.Conv2d(
+    self.tiny_conv2 = nn.Conv2d(
       in_channels=reduced,
       out_channels=channels,
       kernel_size=(1, 1),
@@ -565,21 +532,19 @@ class tiny_PPOCRV6SmallDetSqueezeExcitationModule():
       dilation=(1, 1),
       groups=1,
       bias=True,
-      padding_mode="zeros",
     )
-
-    self.act_fn = torch.nn.modules.activation.ReLU()
 
   def __call__(self, hidden_states):
     residual = hidden_states
-    hidden_states = self.avg_pool(hidden_states)
-    hidden_states = self.conv2(self.act_fn(self.conv1(hidden_states)))
-    hidden_states = torch.clamp(0.2 * hidden_states + 0.5, min=0.0, max=1.0)
+    hidden_states = hidden_states.mean(axis=(2, 3), keepdim=True)
+    hidden_states = self.tiny_conv1(hidden_states).relu()
+    hidden_states = self.tiny_conv2(hidden_states)
+    hidden_states = (0.2 * hidden_states + 0.5).clamp(0.0, 1.0)
     return residual * hidden_states 
 
 class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
   def __init__(self, in_channels):
-    self.in_conv = torch.nn.Conv2d(
+    self.tiny_in_conv = nn.Conv2d(
       in_channels=in_channels,
       out_channels=64,
       kernel_size=(1, 1),
@@ -588,12 +553,11 @@ class tiny_PPOCRV6SmallDetResidualSqueezeExcitationLayer():
       dilation=(1, 1),
       groups=1,
       bias=False,
-      padding_mode="zeros",
     )
     self.squeeze_excitation_block = tiny_PPOCRV6SmallDetSqueezeExcitationModule(channels=64, reduced=16)
 
   def __call__(self, hidden_states):
-    hidden_states = self.in_conv(hidden_states)
+    hidden_states = self.tiny_in_conv(hidden_states)
     hidden_states = hidden_states + self.squeeze_excitation_block(hidden_states)
     return hidden_states
 
@@ -620,7 +584,8 @@ class tiny_PPOCRV6SmallDetNeck():
       fused.append(hidden_states)
 
     for i in range(2, -1, -1):  # p4 -> p3-> p2
-      fused[i] = fused[i] + F.interpolate(fused[i + 1], scale_factor=2, mode="nearest")
+      next_size = tuple(s * 2 for s in fused[i + 1].shape[-2:])
+      fused[i] = fused[i] + fused[i + 1].interpolate(size=next_size, mode="nearest")
 
     features = []
     for conv, feat in zip(self.input_conv, [fused[0], fused[1], fused[2], fused[3]]):
@@ -630,19 +595,19 @@ class tiny_PPOCRV6SmallDetNeck():
     upsample_scales = [1, 2, 4, 8]  # p2, p3, p4, p5
     for feat, scale in zip(features, upsample_scales):
       if scale != 1:
-        hidden_states = F.interpolate(feat, scale_factor=scale, mode="nearest")
+        size = tuple(s * scale for s in feat.shape[-2:])
+        hidden_states = feat.interpolate(size=size, mode="nearest")
       else:
         hidden_states = feat
       processed.append(hidden_states)
 
-    fused_feature_map = torch.cat(processed[::-1], dim=1)  # [p5, p4, p3, p2]
+    fused_feature_map = processed[-1].cat(*processed[-2::-1], dim=1)  # [p5, p4, p3, p2]
     return fused_feature_map
 
 class tiny_PPLCNetV4SqueezeExcitationModule():
   def __init__(self, channels):
-    self.avg_pool = torch.nn.AdaptiveAvgPool2d(output_size=1)
     self.convolutions = [
-      torch.nn.Conv2d(
+      nn.Conv2d(
         in_channels=channels,
         out_channels=channels // 4,
         kernel_size=(1, 1),
@@ -651,10 +616,9 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
         dilation=(1, 1),
         groups=1,
         bias=True,
-        padding_mode="zeros",
       ),
-      torch.nn.modules.activation.ReLU(),
-      torch.nn.Conv2d(
+      lambda x: x.relu(),
+      nn.Conv2d(
         in_channels=channels // 4,
         out_channels=channels,
         kernel_size=(1, 1),
@@ -663,14 +627,13 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
         dilation=(1, 1),
         groups=1,
         bias=True,
-        padding_mode="zeros",
       ),
-      torch.nn.modules.activation.Hardsigmoid(),
+      lambda x: x.hardsigmoid(),
     ]
 
   def __call__(self, hidden_state):
     residual = hidden_state
-    hidden_state = self.avg_pool(hidden_state)
+    hidden_state = hidden_state.mean(axis=(2, 3), keepdim=True)
     for layer in self.convolutions: hidden_state = layer(hidden_state)
     hidden_state = residual * hidden_state
     return hidden_state
@@ -678,7 +641,7 @@ class tiny_PPLCNetV4SqueezeExcitationModule():
 class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
   def __init__(self, in_channels, out_channels, token_stride=1, use_token_squeeze_excitation=True, has_residual=True):
     if token_stride == 1 and in_channels == out_channels:
-      self.token_conv = torch.nn.Conv2d(
+      self.tiny_token_conv = nn.Conv2d(
         in_channels=in_channels,
         out_channels=in_channels,
         kernel_size=(3, 3),
@@ -687,7 +650,6 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
         dilation=(1, 1),
         groups=in_channels,
         bias=True,
-        padding_mode="zeros",
       )
     else:
       self.token_conv = tiny_PPLCNetV4ConvLayer(
@@ -702,7 +664,7 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
     if use_token_squeeze_excitation:
       self.token_squeeze_excitation = tiny_PPLCNetV4SqueezeExcitationModule(channels=in_channels)
     else:
-      self.token_squeeze_excitation = torch.nn.Identity()
+      self.token_squeeze_excitation = None
 
     self.channel_conv1 = tiny_PPLCNetV4ConvLayer(
       in_channels=in_channels,
@@ -720,15 +682,15 @@ class tiny_PPLCNetV4DepthwiseSeparableConvLayer():
       padding=(0, 0),
       ReLU=False,
     )
-    self.channel_act_fn = torch.nn.GELU()
     self.has_residual = has_residual
 
-  def __call__(self, hidden_states: torch.Tensor) -> torch.Tensor:
-    hidden_states = self.token_conv(hidden_states)
-    hidden_states = self.token_squeeze_excitation(hidden_states)
+  def __call__(self, hidden_states: Tensor) -> Tensor:
+    hidden_states = self.token_conv(hidden_states) if hasattr(self, "token_conv") else self.tiny_token_conv(hidden_states)
+    if self.token_squeeze_excitation is not None:
+      hidden_states = self.token_squeeze_excitation(hidden_states)
     residual = hidden_states
     hidden_states = self.channel_conv1(hidden_states)
-    hidden_states = self.channel_act_fn(hidden_states)
+    hidden_states = hidden_states.gelu(approximate="none")
     hidden_states = self.channel_conv2(hidden_states)
     hidden_states = residual + hidden_states if self.has_residual else hidden_states
     return hidden_states
@@ -757,11 +719,9 @@ class tiny_PPLCNetV4ConvLayer():
     self.relu = ReLU
 
   def __call__(self, input):
-    if type(input) != Tensor: input = to_tiny(input)
     hidden_state = self.tiny_convolution(input)
     hidden_state = self.tiny_normalization(hidden_state)
     hidden_state = hidden_state.relu() if self.relu else hidden_state
-    hidden_state = to_torch(hidden_state)
     return hidden_state
 
 class tiny_PPLCNetV4SmallStem():
@@ -782,11 +742,10 @@ class tiny_PPLCNetV4SmallStem():
       padding=(1, 1),
       ReLU=False,
     )
-    self.act_fn = torch.nn.GELU()
 
   def __call__(self, hidden_states):
     hidden_states = self.conv1(hidden_states)
-    hidden_states = self.act_fn(hidden_states)
+    hidden_states = hidden_states.gelu(approximate="none")
     hidden_states = self.conv2(hidden_states)
     return hidden_states
 
@@ -817,8 +776,6 @@ class tiny_PPLCNetV4LargeStem():
       ReLU=True,
     )
 
-    self.pool = torch.nn.MaxPool2d(kernel_size=2, stride=1, padding=0, dilation=1, return_indices=False, ceil_mode=True)
-
     self.stem3 = tiny_PPLCNetV4ConvLayer(
       in_channels=stem1_out_ch * 2,
       out_channels=stem1_out_ch,
@@ -838,12 +795,12 @@ class tiny_PPLCNetV4LargeStem():
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
-    embedding = F.pad(embedding, (0, 1, 0, 1))
+    embedding = embedding.pad((0, 1, 0, 1))
     emb_stem_2a = self.stem2a(embedding)
-    emb_stem_2a = F.pad(emb_stem_2a, (0, 1, 0, 1))
+    emb_stem_2a = emb_stem_2a.pad((0, 1, 0, 1))
     emb_stem_2a = self.stem2b(emb_stem_2a)
-    pooled_emb = self.pool(embedding)
-    embedding = torch.cat([pooled_emb, emb_stem_2a], dim=1)
+    pooled_emb = embedding.max_pool2d(kernel_size=2, stride=1, padding=0, dilation=1, ceil_mode=True)
+    embedding = pooled_emb.cat(emb_stem_2a, dim=1)
     embedding = self.stem3(embedding)
     embedding = self.stem4(embedding)
     return embedding
@@ -855,7 +812,7 @@ class BatchFeature(UserDict):
     ):
         super().__init__(data)
         for key, value in self.items():
-            tensor = torch.stack(value)
+            tensor = value[0].stack(*value[1:]) if len(value) > 1 else value[0]
             self[key] = tensor
 
 def read(img):
@@ -864,7 +821,7 @@ def read(img):
   return cv2.imdecode(img_array, flags=1)
 
 
-def get_image_size(image: "torch.Tensor", limit_side_len: int,):
+def get_image_size(image: Tensor, limit_side_len: int,):
     _, height, width = image.shape
     height, width = int(height), int(width)
     ratio = 1.0
@@ -873,37 +830,31 @@ def get_image_size(image: "torch.Tensor", limit_side_len: int,):
     resize_height = max(int(round(resize_height / 32) * 32), 32)
     resize_width = max(int(round(resize_width / 32) * 32), 32)
 
-    return resize_height, resize_width, torch.tensor([height, width], dtype=torch.float32, device=image.device)
+    return resize_height, resize_width, Tensor([height, width], dtype=dtypes.float32)
+
+def _resize_bilinear_antialias(arr, size):
+  out_h, out_w = size
+  res = np.empty(arr.shape[:-2] + (out_h, out_w), dtype=np.float32)
+  for idx in np.ndindex(arr.shape[:-2]):
+    ch = np.ascontiguousarray(arr[idx], dtype=np.float32)
+    res[idx] = np.asarray(Image.fromarray(ch).resize((out_w, out_h), Image.BILINEAR))
+  return res
 
 def preprocess(image):
-  image = np.array(image)
-  image = torch.from_numpy(image)
-  image = image.permute(2, 0, 1)
+  width, height = image.size
+  resize_height = max(int(round(height / 32) * 32), 32)
+  resize_width = max(int(round(width / 32) * 32), 32)
+  target_shape = Tensor([height, width], dtype=dtypes.float32)
 
-  target_sizes = []
-  grouped_images = image.unsqueeze(0)
-  resized_images_grouped = {}
-  target_shape_per_shape = {}
-  resize_height, resize_width, target_shape = get_image_size(grouped_images[0], None)
-  target_shape_per_shape[0] = target_shape
-  stacked_images = torch.nn.functional.interpolate(grouped_images.float(), size=(resize_height, resize_width), mode="bilinear", align_corners=False, antialias=True)
+  stacked_images = np.array(image, dtype=np.float32).transpose(2, 0, 1)
+  stacked_images = _resize_bilinear_antialias(stacked_images, (resize_height, resize_width))
 
-  resized_images_grouped[0] = stacked_images
-  resized_images = [resized_images_grouped[0][0]]
-  target_sizes = [target_shape_per_shape[0]]
-  grouped_images = resized_images[0].unsqueeze(0)
-  processed_images_grouped = {}
-  image_mean = torch.Tensor([103.5300, 116.2800, 123.6750])
-  image_std = torch.Tensor([57.3750, 57.1200, 58.3950])
-  stacked_images = (
-      grouped_images.to(torch.float32)
-      - torch.tensor(image_mean, device=grouped_images.device).view(1, 3, 1, 1)
-  ) / torch.tensor(image_std, device=grouped_images.device).view(1, 3, 1, 1)
-  stacked_images = stacked_images[:, [2, 1, 0], :, :]
-  processed_images_grouped[0] = stacked_images
+  image_mean = np.array([103.5300, 116.2800, 123.6750], dtype=np.float32).reshape(3, 1, 1)
+  image_std = np.array([57.3750, 57.1200, 58.3950], dtype=np.float32).reshape(3, 1, 1)
+  stacked_images = (stacked_images - image_mean) / image_std
+  stacked_images = stacked_images[[2, 1, 0]]
 
-  pixel_values = [processed_images_grouped[0][0]]
-  return torch.stack(pixel_values), torch.stack(target_sizes)
+  return Tensor(stacked_images).unsqueeze(0), target_shape.unsqueeze(0)
 
 
 def _get_mini_boxes(contour):
@@ -992,16 +943,16 @@ def post_process_object_detection(
     unclip_ratio: float = 1.5,
 ):
   results = []
-  prediction = last_hidden_state[0][0, :, :].cpu().detach().numpy()
-  size = target_sizes[0].cpu().detach().numpy()
+  prediction = last_hidden_state[0][0].numpy()
+  size = target_sizes[0].numpy()
   src_height, src_width = size
   mask = prediction > threshold
   boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
-  results.append({"boxes": torch.from_numpy(boxes), "scores": torch.tensor(scores, dtype=torch.float32),})
+  results.append({"boxes": Tensor(boxes), "scores": Tensor(np.array(scores, dtype=np.float32)),})
   return results
 
 def _normalize_dt_polys(boxes) -> np.ndarray:
-  polys = boxes.detach().cpu().numpy().astype(np.int16, copy=False)
+  polys = boxes.numpy().astype(np.int16, copy=False)
   return polys
 
 def get_target_size(shape):
@@ -1029,63 +980,37 @@ def pad(images):
     new_h = max(1, int(h * scale))
     new_w = max(1, int(w * scale))
 
-    image = torch.nn.functional.interpolate(
-        image.float(),
-        size=(new_h, new_w),
-        mode="bilinear",
-        align_corners=False,
-        antialias=True
-    )
+    image = Tensor(_resize_bilinear_antialias(image.numpy(), (new_h, new_w)))
 
     h, w = image.shape[-2:]
 
   # Pad bottom and right
-  image = torch.nn.functional.pad(
-    image,
-    (0, pad_width - w, 0, pad_height - h),
-    mode="constant",
-    value=0
-  )
+  image = image.pad((0, pad_width - w, 0, pad_height - h))
 
   return [image[0]]
 
 def image_processor_preprocess(img):
   image = np.array(img)
-  image = torch.from_numpy(image)
-  image = image.permute(2, 0, 1).unsqueeze(0)
-
-  resized_images_grouped = {}
+  image = Tensor(image.transpose(2, 0, 1)).unsqueeze(0)
 
   target_height, target_width = get_target_size(image.shape[-2:])
 
-  stacked_images = torch.nn.functional.interpolate(image.float(), size=(target_height, target_width), mode="bilinear", align_corners=False)
-  stacked_images = stacked_images[:, [2, 1, 0], :, :]
-  resized_images_grouped[0] = stacked_images
-  resized_images = [resized_images_grouped[0][0]]
+  stacked_images = image.float().interpolate(size=(target_height, target_width), mode="linear", align_corners=False)
+  stacked_images = stacked_images[:, 2:3].cat(stacked_images[:, 1:2], stacked_images[:, 0:1], dim=1)
+  stacked_images = (stacked_images - 127.5) / 127.5
 
-  image = resized_images[0].unsqueeze(0)
-  processed_images_grouped = {}
-
-
-  mean = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
-  std = torch.tensor([127.5, 127.5, 127.5], device=image.device).view(1, 3, 1, 1)
-  stacked_images = (image.to(torch.float32) - mean) / std
-  
-  processed_images_grouped[0] = stacked_images
-  processed_images = [processed_images_grouped[0][0]]
+  processed_images = [stacked_images[0]]
   processed_images = pad(processed_images)
-  return torch.stack(processed_images)
+  return processed_images[0].unsqueeze(0)
 
 def post_process_text_recognition(character_list, logits,) -> list[dict[str, str | float]]:
 
-  _, preds_idx = logits.max(dim=-1)
-
-  selection = torch.ones(len(preds_idx[0]), dtype=torch.bool, device=preds_idx.device)
-  selection[1:] = preds_idx[0][1:] != preds_idx[0][:-1]
-  selection &= preds_idx[0] != 0
+  preds_idx = logits.argmax(axis=-1)[0].tolist()
 
   output = []
-  for text_id in preds_idx[0][selection]: output.append(character_list[text_id])
+  for i, text_id in enumerate(preds_idx):
+    if (i == 0 or text_id != preds_idx[i - 1]) and text_id != 0:
+      output.append(character_list[text_id])
   results = ("".join(output))
   return results
 
@@ -1132,10 +1057,10 @@ def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
 
     return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
 
-def text_rec_model_forward(self, pixel_values: torch.Tensor):
+def text_rec_model_forward(self, pixel_values: Tensor):
   outputs = self.model(pixel_values)
   head_outputs = self.head(outputs.last_hidden_state)
-  if type(head_outputs) == torch.Tensor: return head_outputs
+  if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
        
 
@@ -1216,6 +1141,9 @@ def load_ocr(size="small"):
 
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
+
+  state_dict = get_state_dict(ocr2)
+  safe_save(state_dict, "model.safetensors")
 
   # copy stuff to tinygrad, copy weights should do it now hopefully
   #ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
