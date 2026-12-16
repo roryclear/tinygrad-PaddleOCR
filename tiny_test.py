@@ -6,6 +6,7 @@ import math
 import copy
 from tinygrad import Tensor, nn, dtypes
 from tinygrad.nn.state import safe_load, load_state_dict
+from tinygrad.helpers import fetch
 
 # f9df7d6425d7e54db702c5d58c30857b9f20de76 slopcopy
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
@@ -146,43 +147,10 @@ class PPOCRV6TinyRecHead():
     self.fc1 = nn.Linear(160, 80, bias=True)
     self.fc2 = nn.Linear(80, 6906, bias=True)
 
-    self.norm1 = nn.BatchNorm(
-      sz=160,
-      eps=1e-5,
-      momentum=0.1,
-      affine=True,
-      track_running_stats=True
-    )
-
-    self.norm2 = nn.BatchNorm(
-      sz=160,
-      eps=1e-5,
-      momentum=0.1,
-      affine=True,
-      track_running_stats=True
-    )
-
-    self.conv1 = nn.Conv1d(
-      in_channels=160,
-      out_channels=160,
-      kernel_size=5,
-      stride=1,
-      padding=2,
-      dilation=1,
-      groups=160,
-      bias=False,
-    )
-
-    self.conv2 = nn.Conv1d(
-      in_channels=160,
-      out_channels=160,
-      kernel_size=1,
-      stride=1,
-      padding=0,
-      dilation=1,
-      groups=1,
-      bias=False,
-    )
+    self.norm1 = nn.BatchNorm(sz=160, eps=1e-5, momentum=0.1, affine=True, track_running_stats=True)
+    self.norm2 = nn.BatchNorm(sz=160, eps=1e-5, momentum=0.1, affine=True, track_running_stats=True)
+    self.conv1 = nn.Conv1d(in_channels=160, out_channels=160, kernel_size=5, stride=1, padding=2, dilation=1, groups=160, bias=False)
+    self.conv2 = nn.Conv1d(in_channels=160, out_channels=160, kernel_size=1, stride=1, padding=0, dilation=1, groups=1, bias=False)
 
   def __call__(self, hidden_states: Tensor):
     hidden_states = hidden_states.squeeze(2)
@@ -318,15 +286,7 @@ class PPOCRV6SmallRecEncoderWithSVTR():
 
 class PPOCRV6SmallRecHead():
   def __init__(self, in_channels, hidden_size, num_heads, mlp_ratio, depth, out_features, conv_kernel_size, layer_norm_eps):
-    self.encoder = PPOCRV6SmallRecEncoderWithSVTR(
-      in_channels=in_channels,
-      hidden_size=hidden_size,
-      num_heads=num_heads,
-      mlp_ratio=mlp_ratio,
-      depth=depth,
-      conv_kernel_size=conv_kernel_size,
-      layer_norm_eps=layer_norm_eps,
-    )
+    self.encoder = PPOCRV6SmallRecEncoderWithSVTR(in_channels=in_channels, hidden_size=hidden_size, num_heads=num_heads, mlp_ratio=mlp_ratio, depth=depth, conv_kernel_size=conv_kernel_size, layer_norm_eps=layer_norm_eps)
     self.head = nn.Linear(in_features=hidden_size, out_features=out_features, bias=True)
 
   def __call__(self, hidden_states: Tensor):
@@ -369,35 +329,11 @@ class PPOCRV6RecForTextRecognition():
 class PPOCRV6SmallDetConvBatchnormLayer():
   def __init__(self, transposed=False):
     if not transposed:
-      self.convolution = nn.Conv2d(
-        in_channels=64,
-        out_channels=16,
-        kernel_size=(3, 3),
-        stride=(1, 1),
-        padding=(1, 1),
-        dilation=(1, 1),
-        groups=1,
-        bias=False,
-      )
+      self.convolution = nn.Conv2d(in_channels=64, out_channels=16, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), dilation=(1, 1), groups=1, bias=False,)
     else:
-      self.convolution = nn.ConvTranspose2d(
-        in_channels=16,
-        out_channels=16,
-        kernel_size=(2, 2),
-        stride=(2, 2),
-        padding=(0, 0),
-        output_padding=(0, 0),
-        groups=1,
-        bias=True,
-        dilation=(1, 1),
-      )
+      self.convolution = nn.ConvTranspose2d(in_channels=16, out_channels=16, kernel_size=(2, 2), stride=(2, 2), padding=(0, 0), output_padding=(0, 0), groups=1, bias=True, dilation=(1, 1),)
 
-    self.norm = nn.BatchNorm2d(
-        16,
-        eps=1e-5,
-        affine=True,
-        track_running_stats=True,
-    )
+    self.norm = nn.BatchNorm2d(16, eps=1e-5, affine=True, track_running_stats=True)
 
   def __call__(self, hidden_states: Tensor):
     hidden_states = self.convolution(hidden_states)
@@ -413,17 +349,7 @@ class PPOCRV6SmallDetHead():
     self.conv_down = PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
     self.conv_up = PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
 
-    self.conv_final = nn.ConvTranspose2d(
-    in_channels=16,
-    out_channels=1,
-    kernel_size=2,
-    stride=2,
-    padding=0,
-    output_padding=0,
-    groups=1,
-    bias=True,
-    dilation=1,
-    )
+    self.conv_final = nn.ConvTranspose2d(in_channels=16, out_channels=1, kernel_size=2, stride=2, padding=0, output_padding=0, groups=1, bias=True, dilation=1,)
     
   def __call__(self, hidden_states: Tensor):
     hidden_states = self.conv_down(hidden_states)
@@ -435,27 +361,8 @@ class PPOCRV6SmallDetHead():
 
 class PPOCRV6SmallDetDepthwiseSeparableConvLayer():
   def __init__(self):
-    self.depthwise_convolution = nn.Conv2d(
-      in_channels=64,
-      out_channels=64,
-      kernel_size=(5, 5),
-      stride=(1, 1),
-      padding=(2, 2),
-      dilation=(1, 1),
-      groups=64,
-      bias=True,
-    )
-
-    self.pointwise_convolution = nn.Conv2d(
-      in_channels=64,
-      out_channels=16,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      dilation=(1, 1),
-      groups=1,
-      bias=False,
-    )
+    self.depthwise_convolution = nn.Conv2d(in_channels=64, out_channels=64, kernel_size=(5, 5), stride=(1, 1), padding=(2, 2), dilation=(1, 1), groups=64, bias=True)
+    self.pointwise_convolution = nn.Conv2d(in_channels=64, out_channels=16, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=False,)
     self.squeeze_excitation_module = PPOCRV6SmallDetSqueezeExcitationModule(channels=16, reduced=4)
 
   def __call__(self, hidden_states: Tensor) -> Tensor:
@@ -466,27 +373,8 @@ class PPOCRV6SmallDetDepthwiseSeparableConvLayer():
 
 class PPOCRV6SmallDetSqueezeExcitationModule():
   def __init__(self, channels, reduced):
-    self.conv1 = nn.Conv2d(
-      in_channels=channels,
-      out_channels=reduced,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      dilation=(1, 1),
-      groups=1,
-      bias=True,
-    )
-
-    self.conv2 = nn.Conv2d(
-      in_channels=reduced,
-      out_channels=channels,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      dilation=(1, 1),
-      groups=1,
-      bias=True,
-    )
+    self.conv1 = nn.Conv2d(in_channels=channels, out_channels=reduced, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=True)
+    self.conv2 = nn.Conv2d(in_channels=reduced, out_channels=channels, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=True)
 
   def __call__(self, hidden_states):
     residual = hidden_states
@@ -498,16 +386,7 @@ class PPOCRV6SmallDetSqueezeExcitationModule():
 
 class PPOCRV6SmallDetResidualSqueezeExcitationLayer():
   def __init__(self, in_channels):
-    self.in_conv = nn.Conv2d(
-      in_channels=in_channels,
-      out_channels=64,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      dilation=(1, 1),
-      groups=1,
-      bias=False,
-    )
+    self.in_conv = nn.Conv2d(in_channels=in_channels, out_channels=64, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=False)
     self.squeeze_excitation_block = PPOCRV6SmallDetSqueezeExcitationModule(channels=64, reduced=16)
 
   def __call__(self, hidden_states):
@@ -561,27 +440,9 @@ class PPOCRV6SmallDetNeck():
 class PPLCNetV4SqueezeExcitationModule():
   def __init__(self, channels):
     self.convolutions = [
-      nn.Conv2d(
-        in_channels=channels,
-        out_channels=channels // 4,
-        kernel_size=(1, 1),
-        stride=(1, 1),
-        padding=(0, 0),
-        dilation=(1, 1),
-        groups=1,
-        bias=True,
-      ),
+      nn.Conv2d(in_channels=channels, out_channels=channels // 4, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=True),
       lambda x: x.relu(),
-      nn.Conv2d(
-        in_channels=channels // 4,
-        out_channels=channels,
-        kernel_size=(1, 1),
-        stride=(1, 1),
-        padding=(0, 0),
-        dilation=(1, 1),
-        groups=1,
-        bias=True,
-      ),
+      nn.Conv2d(in_channels=channels // 4, out_channels=channels, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), dilation=(1, 1), groups=1, bias=True),
       lambda x: x.hardsigmoid(),
     ]
 
@@ -595,47 +456,16 @@ class PPLCNetV4SqueezeExcitationModule():
 class PPLCNetV4DepthwiseSeparableConvLayer():
   def __init__(self, in_channels, out_channels, token_stride=1, use_token_squeeze_excitation=True, has_residual=True):
     if token_stride == 1 and in_channels == out_channels:
-      self.token_conv = nn.Conv2d(
-        in_channels=in_channels,
-        out_channels=in_channels,
-        kernel_size=(3, 3),
-        stride=(1, 1),
-        padding=(1, 1),
-        dilation=(1, 1),
-        groups=in_channels,
-        bias=True,
-      )
+      self.token_conv = nn.Conv2d(in_channels=in_channels, out_channels=in_channels, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), dilation=(1, 1), groups=in_channels, bias=True)
     else:
-      self.token_conv = PPLCNetV4ConvLayer(
-        in_channels=in_channels,
-        out_channels=in_channels,
-        kernel_size=(3, 3),
-        stride=token_stride,
-        padding=(1, 1),
-        groups=in_channels,
-        ReLU=False,
-      )
+      self.token_conv = PPLCNetV4ConvLayer(in_channels=in_channels, out_channels=in_channels, kernel_size=(3, 3), stride=token_stride, padding=(1, 1), groups=in_channels, ReLU=False)
     if use_token_squeeze_excitation:
       self.token_squeeze_excitation = PPLCNetV4SqueezeExcitationModule(channels=in_channels)
     else:
       self.token_squeeze_excitation = None
 
-    self.channel_conv1 = PPLCNetV4ConvLayer(
-      in_channels=in_channels,
-      out_channels=in_channels * 2,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      ReLU=False,
-    )
-    self.channel_conv2 = PPLCNetV4ConvLayer(
-      in_channels=in_channels * 2,
-      out_channels=out_channels,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      ReLU=False,
-    )
+    self.channel_conv1 = PPLCNetV4ConvLayer(in_channels=in_channels, out_channels=in_channels * 2, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), ReLU=False)
+    self.channel_conv2 = PPLCNetV4ConvLayer(in_channels=in_channels * 2, out_channels=out_channels, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), ReLU=False)
     self.has_residual = has_residual
 
   def __call__(self, hidden_states: Tensor) -> Tensor:
@@ -659,16 +489,7 @@ class PPLCNetV4Block():
 
 class PPLCNetV4ConvLayer():
   def __init__(self, in_channels, out_channels, kernel_size=(3, 3), stride=(1, 1), padding=(1, 1), groups=1, ReLU=True):
-    self.convolution = nn.Conv2d(
-      in_channels=in_channels,
-      out_channels=out_channels,
-      kernel_size=kernel_size,
-      stride=stride,
-      padding=padding,
-      dilation=1,
-      groups=groups,
-      bias=False,
-    )
+    self.convolution = nn.Conv2d(in_channels=in_channels, out_channels=out_channels, kernel_size=kernel_size, stride=stride, padding=padding, dilation=1, groups=groups, bias=False)
     self.normalization = nn.BatchNorm2d(out_channels, eps=1e-5, momentum=0.1,)
     self.relu = ReLU
 
@@ -1077,7 +898,7 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (PPOCRV6SmallDetNeck())
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
-  load_state_dict(ocr2, safe_load(f"tiny_det_{size}_rec.safetensors"))
+  load_state_dict(ocr2, safe_load(fetch(f"https://huggingface.co/roryclear/PaddleOCR/resolve/main/tiny_det_{size}_rec.safetensors")))
   return ocr2
 
 ocr2 = load_ocr("small")
