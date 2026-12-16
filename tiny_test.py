@@ -8,6 +8,7 @@ import torch
 from functools import partial
 import math
 import copy
+from tinygrad import Tensor, nn
 
 # f9df7d6425d7e54db702c5d58c30857b9f20de76 slopcopy
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
@@ -459,6 +460,10 @@ class tiny_PPOCRV6SmallDetConvBatchnormLayer():
     hidden_states = self.act_fn(hidden_states)
     return hidden_states
 
+def to_tiny(x): return Tensor(x.detach().numpy())
+
+def to_torch(x): return torch.Tensor(x.numpy())
+
 
 class tiny_PPOCRV6SmallDetHead():
   def __init__(self):
@@ -476,11 +481,25 @@ class tiny_PPOCRV6SmallDetHead():
       dilation=(1, 1),
       padding_mode="zeros",
     )
+
+    self.tiny_conv_final = nn.ConvTranspose2d(
+    in_channels=16,
+    out_channels=1,
+    kernel_size=2,
+    stride=2,
+    padding=0,
+    output_padding=0,
+    groups=1,
+    bias=True,
+    dilation=1,
+    )
     
   def __call__(self, hidden_states: torch.Tensor):
     hidden_states = self.conv_down(hidden_states)
     hidden_states = self.conv_up(hidden_states)
-    hidden_states = self.conv_final(hidden_states)
+    hidden_states = to_tiny(hidden_states)
+    hidden_states = self.tiny_conv_final(hidden_states)
+    hidden_states = to_torch(hidden_states)
     hidden_states = torch.sigmoid(hidden_states)
     return hidden_states
 
@@ -1200,6 +1219,11 @@ def load_ocr(size="small"):
 
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
   copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
+
+  # copy stuff to tinygrad
+  
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
 
   return ocr2
 
