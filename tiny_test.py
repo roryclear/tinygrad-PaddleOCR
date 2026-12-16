@@ -189,7 +189,7 @@ class tiny_PPOCRV6SmallRecHead():
     return hidden_states
 
 class tiny_PPOCRV6RecForTextRecognition():
-  def __init__(self, p):
+  def __init__(self, p, size=None):
     self.model = tiny_PPOCRV6RecHead(p.model)
 
     if type(p.model.backbone.encoder.convolution).__name__ == "PPLCNetV4LargeStem":
@@ -232,10 +232,7 @@ class tiny_PPOCRV6RecForTextRecognition():
       self.model.backbone.encoder.blocks[3].blocks.append(tiny_PPLCNetV4DepthwiseSeparableConvLayer(px.blocks[i], conv2d=conv2d, tok_sq=isinstance(px.blocks[i].token_squeeze_excitation, torch.nn.Identity), ReLu=False, has_residual=px.blocks[i].has_residual, token_conv_in_channels=token_conv_in_channels))
 
 
-    if type(p.head).__name__ == "PPOCRV6SmallRecHead":
-      self.head = tiny_PPOCRV6SmallRecHead(p.head)
-    else:
-      self.head = tiny_PPOCRV6TinyRecHead(p.head)
+    self.head = tiny_PPOCRV6TinyRecHead(p.head) if size == "tiny" else tiny_PPOCRV6SmallRecHead(p.head)
 
   def __call__(self, pixel_values):
     outputs = self.model(pixel_values)
@@ -1019,7 +1016,7 @@ def load_ocr(size="small"):
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = tiny_PPOCRV6SmallDetNeck(p=ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.neck)
 
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
+  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = tiny_PPOCRV6RecForTextRecognition(ocr.paddlex_pipeline._pipeline.text_rec_model.infer, size=size)
 
   # copy weights
 
