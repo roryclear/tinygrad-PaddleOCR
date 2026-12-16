@@ -1203,15 +1203,12 @@ def load_ocr(size="small"):
   text_rec_model = Blank()
   text_rec_model.infer = rec_infer
 
-  pipeline = Blank()
-  pipeline.text_det_model = text_det_model
-  pipeline.text_rec_model = text_rec_model
-
-  paddlex_pipeline = Blank()
-  paddlex_pipeline._pipeline = pipeline
-
   ocr2 = Blank()
-  ocr2.paddlex_pipeline = paddlex_pipeline
+  ocr2.paddlex_pipeline = Blank()
+  ocr2.paddlex_pipeline._pipeline = Blank()
+  ocr2.paddlex_pipeline._pipeline.text_det_model = text_det_model
+  ocr2.paddlex_pipeline._pipeline.text_rec_model = text_rec_model
+
 
   # copy weights
   copy_weights(det_infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
