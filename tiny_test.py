@@ -27,6 +27,11 @@ class PaddleOCR:
     self.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
     load_state_dict(self, safe_load(fetch(f"https://huggingface.co/roryclear/PaddleOCR/resolve/main/tiny_det_{size}_rec.safetensors")))
 
+    if size == "tiny":
+      with open("character_list_tiny.pkl", "rb") as f: self.character_list = pickle.load(f)
+    else:
+      with open("character_list.pkl", "rb") as f: self.character_list = pickle.load(f)
+
 import pickle
 
 # PPLCNetV4 block configs.  Each layer is
@@ -770,7 +775,7 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   return head_outputs.last_hidden_state
        
 
-def ocr_inf(input, size="small"):
+def ocr_inf(input):
   image = read(input)
   raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
   raw_img = Image.fromarray(raw_img)
@@ -803,17 +808,12 @@ def ocr_inf(input, size="small"):
     img_crop = get_minarea_rect_crop(image, tmp_box)
     all_subs.append(img_crop)
 
-  if size == "tiny":
-    with open("character_list_tiny.pkl", "rb") as f: character_list = pickle.load(f)
-  else:
-    with open("character_list.pkl", "rb") as f: character_list = pickle.load(f)
-
   rec_results = []
   for sub in all_subs:
     img = Image.fromarray(sub)
     pixel_values = image_processor_preprocess(img=img)
     logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
-    res = post_process_text_recognition(character_list, logits)
+    res = post_process_text_recognition(ocr2.character_list, logits)
     rec_results.append(res)
   return rec_results
 
@@ -829,13 +829,13 @@ assert result == ["AK64 DMV"]
 print("done")
 
 ocr2 = PaddleOCR("tiny")
-result = ocr_inf("zonda.jpg", size="tiny")
+result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
-result = ocr_inf("f1.jpg", size="tiny")
+result = ocr_inf("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
-result = ocr_inf("tiguan.png", size="tiny")
+result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
 
