@@ -501,22 +501,8 @@ class PPLCNetV4ConvLayer():
 
 class PPLCNetV4SmallStem():
   def __init__(self):
-    self.conv1 = PPLCNetV4ConvLayer(
-      in_channels=3,
-      out_channels=24,
-      kernel_size=(3, 3),
-      stride=(2, 2),
-      padding=(1, 1),
-      ReLU=False,
-    )
-    self.conv2 = PPLCNetV4ConvLayer(
-      in_channels=24,
-      out_channels=48,
-      kernel_size=(3, 3),
-      stride=(2, 2),
-      padding=(1, 1),
-      ReLU=False,
-    )
+    self.conv1 = PPLCNetV4ConvLayer(in_channels=3, out_channels=24, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), ReLU=False)
+    self.conv2 = PPLCNetV4ConvLayer(in_channels=24, out_channels=48, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), ReLU=False)
 
   def __call__(self, hidden_states):
     hidden_states = self.conv1(hidden_states)
@@ -526,47 +512,11 @@ class PPLCNetV4SmallStem():
 
 class PPLCNetV4LargeStem():
   def __init__(self, stem1_out_ch=16):
-    self.stem1 = PPLCNetV4ConvLayer(
-      in_channels=3,
-      out_channels=stem1_out_ch,
-      kernel_size=(3, 3),
-      stride=(2, 2),
-      padding=(1, 1),
-      ReLU=True,
-    )
-    self.stem2a = PPLCNetV4ConvLayer(
-      in_channels=stem1_out_ch,
-      out_channels=stem1_out_ch // 2,
-      kernel_size=(2, 2),
-      stride=(1, 1),
-      padding=(0, 0),
-      ReLU=True,
-    )
-    self.stem2b = PPLCNetV4ConvLayer(
-      in_channels=stem1_out_ch // 2,
-      out_channels=stem1_out_ch,
-      kernel_size=(2, 2),
-      stride=(1, 1),
-      padding=(0, 0),
-      ReLU=True,
-    )
-
-    self.stem3 = PPLCNetV4ConvLayer(
-      in_channels=stem1_out_ch * 2,
-      out_channels=stem1_out_ch,
-      kernel_size=(3, 3),
-      stride=(2, 2),
-      padding=(1, 1),
-      ReLU=True,
-    )
-    self.stem4 = PPLCNetV4ConvLayer(
-      in_channels=stem1_out_ch,
-      out_channels=stem1_out_ch * 2,
-      kernel_size=(1, 1),
-      stride=(1, 1),
-      padding=(0, 0),
-      ReLU=True,
-    )
+    self.stem1 = PPLCNetV4ConvLayer(in_channels=3, out_channels=stem1_out_ch, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), ReLU=True)
+    self.stem2a = PPLCNetV4ConvLayer(in_channels=stem1_out_ch, out_channels=stem1_out_ch // 2, kernel_size=(2, 2), stride=(1, 1), padding=(0, 0), ReLU=True)
+    self.stem2b = PPLCNetV4ConvLayer(in_channels=stem1_out_ch // 2, out_channels=stem1_out_ch, kernel_size=(2, 2), stride=(1, 1), padding=(0, 0), ReLU=True)
+    self.stem3 = PPLCNetV4ConvLayer(in_channels=stem1_out_ch * 2, out_channels=stem1_out_ch, kernel_size=(3, 3), stride=(2, 2), padding=(1, 1), ReLU=True)
+    self.stem4 = PPLCNetV4ConvLayer(in_channels=stem1_out_ch, out_channels=stem1_out_ch * 2, kernel_size=(1, 1), stride=(1, 1), padding=(0, 0), ReLU=True)
 
   def __call__(self, pixel_values):
     embedding = self.stem1(pixel_values)
@@ -579,16 +529,6 @@ class PPLCNetV4LargeStem():
     embedding = self.stem3(embedding)
     embedding = self.stem4(embedding)
     return embedding
-
-class BatchFeature(UserDict):
-    def __init__(
-        self,
-        data=None
-    ):
-        super().__init__(data)
-        for key, value in self.items():
-            tensor = value[0].stack(*value[1:]) if len(value) > 1 else value[0]
-            self[key] = tensor
 
 def read(img):
   with open(img, "rb") as f:
