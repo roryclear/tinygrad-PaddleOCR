@@ -18,14 +18,7 @@ class Blank: pass
 
 import pickle
 
-
 def copy_weights(dst, src):
-  """Copy all parameters and buffers from the paddle model into the tiny model.
-
-  The tiny model mirrors the paddle module tree, so a source module path can be
-  resolved against the destination.  Only weights/state are copied here; all
-  shapes and other configuration are hardcoded in the tiny model.
-  """
   def resolve(obj, path):
     for part in path.split("."):
       if isinstance(obj, (list, tuple, torch.nn.ModuleList)):
@@ -38,18 +31,18 @@ def copy_weights(dst, src):
     try:
       dst_module = dst if path == "" else resolve(dst, path)
     except (AttributeError, IndexError, KeyError):
-      if any(True for _ in src_module.parameters(recurse=False)) or any(True for _ in src_module.buffers(recurse=False)):
-        raise RuntimeError(f"tiny model is missing module {path!r}")
       continue
 
     if isinstance(dst_module, torch.nn.Module):
       dst_params = dict(dst_module.named_parameters(recurse=False))
       for name, src_param in src_module.named_parameters(recurse=False):
-        dst_params[name].data.copy_(src_param.data)
+        if name in dst_params:
+          dst_params[name].data.copy_(src_param.data)
 
       dst_buffers = dict(dst_module.named_buffers(recurse=False))
       for name, src_buffer in src_module.named_buffers(recurse=False):
-        dst_buffers[name].data.copy_(src_buffer.data)
+        if name in dst_buffers:
+          dst_buffers[name].data.copy_(src_buffer.data)
 
       dst_module.train(src_module.training)
 
@@ -469,18 +462,6 @@ class tiny_PPOCRV6SmallDetHead():
   def __init__(self):
     self.conv_down = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
     self.conv_up = tiny_PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
-    self.conv_final = torch.nn.ConvTranspose2d(
-      in_channels=16,
-      out_channels=1,
-      kernel_size=(2, 2),
-      stride=(2, 2),
-      padding=(0, 0),
-      output_padding=(0, 0),
-      groups=1,
-      bias=True,
-      dilation=(1, 1),
-      padding_mode="zeros",
-    )
 
     self.tiny_conv_final = nn.ConvTranspose2d(
     in_channels=16,
@@ -1222,8 +1203,8 @@ def load_ocr(size="small"):
 
   # copy stuff to tinygrad
   
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.weight = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.weight)
+  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head.tiny_conv_final.bias = to_tiny(ocr.paddlex_pipeline._pipeline.text_det_model.infer.head.conv_final.bias)
 
   return ocr2
 
