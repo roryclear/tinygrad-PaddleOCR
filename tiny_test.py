@@ -12,6 +12,21 @@ from tinygrad.helpers import fetch
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 
 class Blank: pass
+
+class PaddleOCR:
+  def __init__(self, size="small"):
+    self.paddlex_pipeline = Blank()
+    self.paddlex_pipeline._pipeline = Blank()
+    self.paddlex_pipeline._pipeline.text_det_model = Blank()
+    self.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
+    self.paddlex_pipeline._pipeline.text_det_model.infer.head = PPOCRV6SmallDetHead()
+    self.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
+    self.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = PPLCNetV4Backbone(PPLCNetV4Encoder(convolution=PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
+    self.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (PPOCRV6SmallDetNeck())
+    self.paddlex_pipeline._pipeline.text_rec_model = Blank()
+    self.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
+    load_state_dict(self, safe_load(fetch(f"https://huggingface.co/roryclear/PaddleOCR/resolve/main/tiny_det_{size}_rec.safetensors")))
+
 import pickle
 
 # PPLCNetV4 block configs.  Each layer is
@@ -348,7 +363,6 @@ class PPOCRV6SmallDetHead():
   def __init__(self):
     self.conv_down = PPOCRV6SmallDetConvBatchnormLayer(transposed=False)
     self.conv_up = PPOCRV6SmallDetConvBatchnormLayer(transposed=True)
-
     self.conv_final = nn.ConvTranspose2d(in_channels=16, out_channels=1, kernel_size=2, stride=2, padding=0, output_padding=0, groups=1, bias=True, dilation=1,)
     
   def __call__(self, hidden_states: Tensor):
@@ -651,7 +665,7 @@ def _boxes_from_bitmap(
 def post_process_object_detection(
     last_hidden_state,
     threshold: float = 0.3,
-    target_sizes: list[tuple[int, int]] | TensorType | None = None,
+    target_sizes=None,
     box_threshold: float = 0.6,
     max_candidates: int = 1000,
     min_size: int = 3,
@@ -741,35 +755,12 @@ def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
   return crop_img
 
 def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
-    img_crop_width = int(max(
-        np.sqrt(np.sum((points[0] - points[1]) ** 2)),
-        np.sqrt(np.sum((points[2] - points[3]) ** 2)),
-    ))
-
-    img_crop_height = int(max(
-        np.sqrt(np.sum((points[0] - points[3]) ** 2)),
-        np.sqrt(np.sum((points[1] - points[2]) ** 2)),
-    ))
-
-    pts_std = np.float32([
-        [0, 0],
-        [img_crop_width, 0],
-        [img_crop_width, img_crop_height],
-        [0, img_crop_height],
-    ])
-
+    img_crop_width = int(max(np.sqrt(np.sum((points[0] - points[1]) ** 2)), np.sqrt(np.sum((points[2] - points[3]) ** 2)),))
+    img_crop_height = int(max(np.sqrt(np.sum((points[0] - points[3]) ** 2)),np.sqrt(np.sum((points[1] - points[2]) ** 2))))
+    pts_std = np.float32([[0, 0], [img_crop_width, 0], [img_crop_width, img_crop_height], [0, img_crop_height]])
     M = cv2.getPerspectiveTransform(points.astype(np.float32), pts_std)
-
-    dst_img = cv2.warpPerspective(
-        img,
-        M,
-        (img_crop_width, img_crop_height),
-        borderMode=cv2.BORDER_REPLICATE,
-        flags=cv2.INTER_CUBIC,
-    )
-
+    dst_img = cv2.warpPerspective(img, M, (img_crop_width, img_crop_height), borderMode=cv2.BORDER_REPLICATE, flags=cv2.INTER_CUBIC)
     dst_img_height, dst_img_width = dst_img.shape[:2]
-
     return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
 
 def text_rec_model_forward(self, pixel_values: Tensor):
@@ -826,22 +817,7 @@ def ocr_inf(input, size="small"):
     rec_results.append(res)
   return rec_results
 
-def load_ocr(size="small"):
-  ocr2 = Blank()
-  ocr2.paddlex_pipeline = Blank()
-  ocr2.paddlex_pipeline._pipeline = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = PPOCRV6SmallDetHead()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = PPLCNetV4Backbone(PPLCNetV4Encoder(convolution=PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
-  ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (PPOCRV6SmallDetNeck())
-  ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
-  ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
-  load_state_dict(ocr2, safe_load(fetch(f"https://huggingface.co/roryclear/PaddleOCR/resolve/main/tiny_det_{size}_rec.safetensors")))
-  return ocr2
-
-ocr2 = load_ocr("small")
+ocr2 = PaddleOCR("small")
 result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
@@ -852,7 +828,7 @@ result = ocr_inf("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
 
-ocr2 = load_ocr("tiny")
+ocr2 = PaddleOCR("tiny")
 result = ocr_inf("zonda.jpg", size="tiny")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
@@ -863,7 +839,7 @@ result = ocr_inf("tiguan.png", size="tiny")
 assert result == ["AK64 DMV"]
 print("done")
 
-ocr2 = load_ocr("medium")
+ocr2 = PaddleOCR("medium")
 result = ocr_inf("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
