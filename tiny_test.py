@@ -1,55 +1,17 @@
-from paddleocr import PaddleOCR
 from collections import UserDict
 import numpy as np
-import inspect
 import cv2
 from PIL import Image
-import torch
-from functools import partial
 import math
 import copy
 from tinygrad import Tensor, nn, dtypes
-from tinygrad.nn.state import safe_save, safe_load, get_state_dict, load_state_dict
+from tinygrad.nn.state import safe_load, load_state_dict
 
 # f9df7d6425d7e54db702c5d58c30857b9f20de76 slopcopy
 # f18d2f5382fbddbaa309391683204f1b26d8aecd switch from paddle to pure torch started
 
 class Blank: pass
-
 import pickle
-
-def copy_weights(dst, src):
-  def copy_params(dst_module, src_module):
-    src_vals = dict(src_module.named_parameters(recurse=False))
-    src_vals.update(dict(src_module.named_buffers(recurse=False)))
-    for name, src_val in src_vals.items():
-      if hasattr(dst_module, name):
-        setattr(dst_module, name, to_tiny(src_val))
-
-  def get_child(obj, name):
-    if obj is None:
-      return None
-    if isinstance(obj, (list, tuple)):
-      idx = int(name)
-      return obj[idx] if 0 <= idx < len(obj) else None
-    return getattr(obj, name, None)
-
-  def walk(dst_obj, src_obj):
-    if isinstance(src_obj, torch.nn.Module):
-      if dst_obj is not None:
-        copy_params(dst_obj, src_obj)
-      for name, src_child in src_obj.named_children():
-        dst_child = get_child(dst_obj, name)
-        if dst_child is not None:
-          walk(dst_child, src_child)
-    elif isinstance(src_obj, (list, tuple)):
-      for i, src_child in enumerate(src_obj):
-        dst_child = get_child(dst_obj, str(i))
-        if dst_child is not None:
-          walk(dst_child, src_child)
-
-  walk(dst, src)
-
 
 # PPLCNetV4 block configs.  Each layer is
 # (in_channels, out_channels, token_stride, use_token_squeeze_excitation, has_residual)
@@ -1103,40 +1065,19 @@ def ocr_inf(input, size="small"):
     rec_results.append(res)
   return rec_results
 
-from safetensors.torch import save_file, load_file
-
-
 def load_ocr(size="small"):
-  ocr = PaddleOCR(
-      text_detection_model_name="PP-OCRv6_tiny_det",
-      text_recognition_model_name=f"PP-OCRv6_{size}_rec",
-      engine="transformers",
-      use_doc_orientation_classify=False,
-      use_doc_unwarping=False,
-      use_textline_orientation=False,
-  )
-
   ocr2 = Blank()
-
   ocr2.paddlex_pipeline = Blank()
   ocr2.paddlex_pipeline._pipeline = Blank()
-
   ocr2.paddlex_pipeline._pipeline.text_det_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head = PPOCRV6SmallDetHead()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone = PPLCNetV4Backbone(PPLCNetV4Encoder(convolution=PPLCNetV4LargeStem(stem1_out_ch=16), blocks=make_pplcnetv4_blocks(DET_BLOCKS)))
   ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck = (PPOCRV6SmallDetNeck())
-
   ocr2.paddlex_pipeline._pipeline.text_rec_model = Blank()
   ocr2.paddlex_pipeline._pipeline.text_rec_model.infer = PPOCRV6RecForTextRecognition(size=size)
-
-  copy_weights(ocr2.paddlex_pipeline._pipeline.text_det_model.infer, ocr.paddlex_pipeline._pipeline.text_det_model.infer)
-  copy_weights(ocr2.paddlex_pipeline._pipeline.text_rec_model.infer, ocr.paddlex_pipeline._pipeline.text_rec_model.infer)
-
-  state_dict = get_state_dict(ocr2)
-  safe_save(state_dict, "model.safetensors")
-
+  load_state_dict(ocr2, safe_load(f"tiny_det_{size}_rec.safetensors"))
   return ocr2
 
 ocr2 = load_ocr("small")
