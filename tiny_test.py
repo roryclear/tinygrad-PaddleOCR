@@ -64,16 +64,13 @@ class PaddleOCR:
     max_candidates = 1000
     min_size = 3
     unclip_ratio = 1.5
-    results = []
     size = target_sizes.numpy()
     src_height, src_width = size
     mask = prediction > threshold
     boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
-    results.append({"boxes": Tensor(boxes)})
-
-    polys = [_normalize_dt_polys(pred["boxes"]) for pred in results]
-
-    det_results = polys[0]
+    res = Tensor(boxes)
+    polys = _normalize_dt_polys(res)
+    det_results = polys
 
     dt_boxes = np.array(det_results)
     all_subs = []
