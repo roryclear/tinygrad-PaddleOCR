@@ -13,6 +13,8 @@ from tinygrad.helpers import fetch
 
 class Blank: pass
 
+IMAGE_SIZE = 2560
+
 class PaddleOCR:
   def __init__(self, size="small"):
     self.paddlex_pipeline = Blank()
@@ -38,6 +40,7 @@ class PaddleOCR:
     raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
 
+    print("rory size =",pixel_values.shape)
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
     hidden_states = (hidden_state,)
 
@@ -52,10 +55,12 @@ class PaddleOCR:
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
     logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
+    print("rory out size =",logits.shape, logits.dtype,"\n")
+
     # post process
     box_threshold = 0.6
     threshold = 0.3
-    max_candidates = 50
+    max_candidates = 1000
     min_size = 3
     unclip_ratio = 1.5
     results = []
@@ -620,19 +625,52 @@ def _resize_bilinear_antialias(arr, size):
 
 def preprocess(image):
   width, height = image.size
-  resize_height = max(int(round(height / 32) * 32), 32)
-  resize_width = max(int(round(width / 32) * 32), 32)
+
+  # Preserve original dimensions for postprocessing
   target_shape = Tensor([height, width], dtype=dtypes.float32)
 
-  stacked_images = np.array(image, dtype=np.float32).transpose(2, 0, 1)
-  stacked_images = _resize_bilinear_antialias(stacked_images, (resize_height, resize_width))
+  # Fit the image inside a square, preserving aspect ratio
+  scale = min(IMAGE_SIZE / width, IMAGE_SIZE / height)
 
-  image_mean = np.array([103.5300, 116.2800, 123.6750], dtype=np.float32).reshape(3, 1, 1)
-  image_std = np.array([57.3750, 57.1200, 58.3950], dtype=np.float32).reshape(3, 1, 1)
+  resize_width = max(1, int(round(width * scale)))
+  resize_height = max(1, int(round(height * scale)))
+
+  # Convert image to CHW
+  stacked_images = np.array(image, dtype=np.float32).transpose(2, 0, 1)
+
+  # Resize without stretching
+  stacked_images = _resize_bilinear_antialias(
+    stacked_images, (resize_height, resize_width)
+  )
+
+  # Keep your original normalization
+  image_mean = np.array(
+    [103.5300, 116.2800, 123.6750], dtype=np.float32
+  ).reshape(3, 1, 1)
+
+  image_std = np.array(
+    [57.3750, 57.1200, 58.3950], dtype=np.float32
+  ).reshape(3, 1, 1)
+
   stacked_images = (stacked_images - image_mean) / image_std
   stacked_images = stacked_images[[2, 1, 0]]
 
-  return Tensor(stacked_images).unsqueeze(0), target_shape.unsqueeze(0)
+  # Create square canvas filled with ZERO
+  padded = np.zeros(
+    (3, IMAGE_SIZE, IMAGE_SIZE), dtype=np.float32
+  )
+
+  # Centre the image (letterbox / pillarbox)
+  x_offset = (IMAGE_SIZE - resize_width) // 2
+  y_offset = (IMAGE_SIZE - resize_height) // 2
+
+  padded[
+    :,
+    y_offset:y_offset + resize_height,
+    x_offset:x_offset + resize_width
+  ] = stacked_images
+
+  return Tensor(padded).unsqueeze(0), target_shape.unsqueeze(0)
 
 def _connected_component_slots(bitmap: np.ndarray, max_candidates: int):
   # pure numpy 8-connected components via vectorized union-find; fixed-shape dense buffers
@@ -795,9 +833,28 @@ def _boxes_from_bitmap(
   min_size: int,
   max_candidates: int,
 ):
+
   height, width = bitmap.shape
-  width_scale = dest_width / width
-  height_scale = dest_height / height
+
+  # Recreate the exact letterbox geometry
+  scale = min(
+    IMAGE_SIZE / dest_width,
+    IMAGE_SIZE / dest_height
+  )
+
+  resize_width = int(round(dest_width * scale))
+  resize_height = int(round(dest_height * scale))
+
+  x_offset = (IMAGE_SIZE - resize_width) // 2
+  y_offset = (IMAGE_SIZE - resize_height) // 2
+
+  # Convert prediction coordinates back to original image coordinates
+  width_scale = IMAGE_SIZE / (width * scale)
+  height_scale = IMAGE_SIZE / (height * scale)
+
+  x_pad = x_offset / scale
+  y_pad = y_offset / scale
+
   labels, count = _connected_component_slots(bitmap, max_candidates)
   corners, w, h, theta, active = _min_area_rects(labels, height, width, max_candidates)
   distance = (w * h * unclip_ratio) / (2.0 * np.maximum(w + h, 1e-6))
@@ -823,8 +880,17 @@ def _boxes_from_bitmap(
     ex = center[0] + su * (we[i] * 0.5) * cos + sv * (he[i] * 0.5) * (-sin)
     ey = center[1] + su * (we[i] * 0.5) * sin + sv * (he[i] * 0.5) * cos
     expanded = _sort_quad(np.stack([ex, ey], axis=-1))
-    expanded[:, 0] = np.clip(np.round(expanded[:, 0] * width_scale), 0, dest_width)
-    expanded[:, 1] = np.clip(np.round(expanded[:, 1] * height_scale), 0, dest_height)
+
+    expanded[:, 0] = np.clip(
+      np.round(expanded[:, 0] * width_scale - x_pad),
+      0, dest_width
+    )
+
+    expanded[:, 1] = np.clip(
+      np.round(expanded[:, 1] * height_scale - y_pad),
+      0, dest_height
+    )
+
     out_boxes[i] = expanded
 
   keep = active & (short_side >= min_size + 2) & (scores >= box_threshold)
@@ -1036,42 +1102,46 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   head_outputs = self.head(outputs.last_hidden_state)
   if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
-       
+
 ocr2 = PaddleOCR("small")
 result = ocr2("zonda.jpg")
 print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
+assert result == ['GESPOT', 'AG', 'AUTO', '', '', '粤Z·82H8港', '沪A·911M5']
 result = ocr2("f1.jpg")
 print(result)
-assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
+assert result == ['FILRK', 'LARK', 'KENWOOD', 'KENWOOD', 'Sun', '儿', 'BMWJapar']
 result = ocr2("sf90.jpg")
 print(result)
-assert result == ['AG', 'AUTO', '115', '神戸314°', 'R', '15-87', '和泉583', '12-74', '大版58']
+assert result == ['AG', 'AUTO', '神户314°', 'R', '15-87', '和泉583', '12-74', 'W', '4にn33C', '53-91']
 result = ocr2("tiguan.png")
-assert result == ["AK64 DMV"]
+print(result)
+assert result == ["AK64 DMV", "4"]
 print("done")
 ocr2 = PaddleOCR("tiny")
 result = ocr2("zonda.jpg")
 print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA91115']
+assert result == ['GESPOT', 'AG', 'AUTO', '352955512283', '52039826387252', '粤Z·82H8卷', '沪A·9115']
 result = ocr2("f1.jpg")
 print(result)
-assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
+assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sum', '', 'BMWJapal']
 result = ocr2("sf90.jpg")
 print(result)
-assert result == ['AG', 'GSTO', '115', '神户314°', 'R', '：15:87', '和现583', '12-74', '·大限58']
+assert result == ['AG', 'STO', '神户314°', 'R', '15:87', '和果5836', '12-74', '', 'GCD33C', '253-91']
 result = ocr2("tiguan.png")
-assert result == ["AK64 DMV"]
+print(result)
+assert result == ['AK64 DMV', 'A']
 print("done")
 ocr2 = PaddleOCR("medium")
 result = ocr2("zonda.jpg")
 print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
+assert result == ['GESPOT', 'AG', 'AUTO', '', 'のが', '粤Z·82H8港', '沪A·911M5']
 result = ocr2("f1.jpg")
 print(result)
+assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sun', '元', 'SMW Japar']
 result = ocr2("sf90.jpg")
 print(result)
-assert result == ['AG', 'AUTO UTT', '115', '神戸314°', '3', '15-87', '和泉583', '12-74', '大阪58']
+assert result == ['AG', 'AUTO UTTT', '神戸314°', 'R', '15-87', '和泉583', '12-74', 'M', 'Uにn33C', '53-91']
 result = ocr2("tiguan.png")
-assert result == ["AK64 DMV"]
+print(result)
+assert result == ['AK64 DMV', '4']
 print("done")
