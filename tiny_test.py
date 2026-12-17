@@ -65,7 +65,7 @@ class PaddleOCR:
     unclip_ratio = 1.5
     results = []
     prediction = logits[0][0].numpy()
-    size = target_sizes[0].numpy()
+    size = target_sizes.numpy()
     src_height, src_width = size
     mask = prediction > threshold
     boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
@@ -670,7 +670,7 @@ def preprocess(image):
     x_offset:x_offset + resize_width
   ] = stacked_images
 
-  return Tensor(padded).unsqueeze(0), target_shape.unsqueeze(0)
+  return Tensor(padded).unsqueeze(0), target_shape
 
 def _connected_component_slots(bitmap: np.ndarray, max_candidates: int):
   # pure numpy 8-connected components via vectorized union-find; fixed-shape dense buffers
@@ -914,10 +914,8 @@ def get_target_size(shape):
 
   return target_height, target_width
 
-def pad(images):
+def pad(image):
   pad_height, pad_width = 48, 320
-
-  image = images[0].unsqueeze(0)
 
   h, w = image.shape[-2:]
 
@@ -934,7 +932,7 @@ def pad(images):
   # Pad bottom and right
   image = image.pad((0, pad_width - w, 0, pad_height - h))
 
-  return [image[0]]
+  return image
 
 def image_processor_preprocess(img):
   image = np.array(img)
@@ -946,9 +944,7 @@ def image_processor_preprocess(img):
   stacked_images = stacked_images[:, 2:3].cat(stacked_images[:, 1:2], stacked_images[:, 0:1], dim=1)
   stacked_images = (stacked_images - 127.5) / 127.5
 
-  processed_images = [stacked_images[0]]
-  processed_images = pad(processed_images)
-  return processed_images[0].unsqueeze(0)
+  return pad(stacked_images)
 
 def post_process_text_recognition(character_list, logits,) -> list[dict[str, str | float]]:
 
