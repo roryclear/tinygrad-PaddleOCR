@@ -924,13 +924,12 @@ def image_processor_preprocess(img):
   return pad(stacked_images)
 
 def post_process_text_recognition(character_list, logits,) -> list[dict[str, str | float]]:
-
   preds_idx = logits.argmax(axis=-1)[0].tolist()
 
   output = []
-  for i, text_id in enumerate(preds_idx):
-    if (i == 0 or text_id != preds_idx[i - 1]) and text_id != 0:
-      output.append(character_list[text_id])
+  for i in range(40): # todo, whyy 40?
+    text_id = preds_idx[i]
+    if (i == 0 or text_id != preds_idx[i - 1]) and text_id != 0: output.append(character_list[text_id])
   results = ("".join(output))
   return results
 
