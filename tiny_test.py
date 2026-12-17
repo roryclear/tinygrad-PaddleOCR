@@ -51,6 +51,9 @@ class PaddleOCR:
     logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
     return logits[0][0]
 
+  def rec(self, pixel_values):
+    return ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
+
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -82,7 +85,7 @@ class PaddleOCR:
     rec_results = []
     for sub in all_subs:
       pixel_values = image_processor_preprocess(img=sub)
-      logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
+      logits = self.rec(pixel_values=pixel_values)
       res = post_process_text_recognition(ocr2.character_list, logits)
       rec_results.append(res)
     return rec_results
