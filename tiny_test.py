@@ -13,6 +13,7 @@ from tinygrad.helpers import fetch
 class Blank: pass
 
 IMAGE_SIZE = 2560
+import time
 
 class PaddleOCR:
   def __init__(self, size="small"):
@@ -57,7 +58,6 @@ class PaddleOCR:
 
     
     prediction = self.det(pixel_values=pixel_values).numpy()
-
     # post process
     box_threshold = 0.6
     threshold = 0.3
@@ -67,7 +67,9 @@ class PaddleOCR:
     size = target_sizes.numpy()
     src_height, src_width = size
     mask = prediction > threshold
+    st = time.time()
     boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    print("rory time to here =", time.time() - st)
     det_results = boxes.astype(np.int16, copy=False) # todo
     dt_boxes = np.array(det_results)
     all_subs = []
@@ -76,7 +78,7 @@ class PaddleOCR:
       tmp_box = copy.deepcopy(dt_boxes[bno])
       img_crop = get_minarea_rect_crop(image, tmp_box)
       all_subs.append(img_crop)
-
+    
     rec_results = []
     for sub in all_subs:
       pixel_values = image_processor_preprocess(img=sub)
@@ -663,120 +665,53 @@ def preprocess(image):
 
   return Tensor(padded).unsqueeze(0), target_shape
 
-def _connected_component_slots(bitmap: np.ndarray, max_candidates: int):
-  # pure numpy 8-connected components via vectorized union-find; fixed-shape dense buffers
+def _bitmap_runs(bitmap: np.ndarray):
+  # row-major horizontal runs of True: (y, x_start, x_end_inclusive)
   height, width = bitmap.shape
-  n = height * width
-  idx = np.arange(n, dtype=np.int32).reshape(height, width)
-  pairs = []
-  for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
-    yd = slice(max(0, -dy), height - max(0, dy)); ys = slice(max(0, dy), height - max(0, -dy))
-    xd = slice(max(0, -dx), width - max(0, dx)); xs = slice(max(0, dx), width - max(0, -dx))
-    both = bitmap[yd, xd] & bitmap[ys, xs]
-    u = np.where(both, idx[yd, xd], 0).reshape(-1)
-    v = np.where(both, idx[ys, xs], 0).reshape(-1)
-    pairs.append((u, v))
+  padded = np.zeros((height, width + 2), dtype=np.int8)
+  padded[:, 1:-1] = bitmap
+  d = np.diff(padded, axis=1)
+  ys, xs = np.nonzero(d == 1)
+  _, xe = np.nonzero(d == -1)
+  return ys, xs, xe - 1
 
+def _run_components(ys, xs, xe, width: int, height: int, max_candidates: int):
+  # 8-connected components over runs via union-find; runs in scan order so root id == first pixel
+  n = ys.size
   parent = np.arange(n, dtype=np.int32)
-  n_steps = max(8, int(math.ceil(math.log2(max(n, 2)) / 4.0)) + 4)
-  for _ in range(n_steps):
-    for u, v in pairs:
-      pu, pv = parent[u], parent[v]
-      np.minimum.at(parent, np.maximum(pu, pv), np.minimum(pu, pv))
-    for _ in range(4): parent = parent[parent]
-  for _ in range(4): parent = parent[parent]
-
-  flat = bitmap.reshape(-1)
-  flat_idx = np.arange(n, dtype=np.int32)
-  root_mask = flat & (parent == flat_idx)
-  keys = np.where(root_mask, flat_idx, -1)
-  k = min(max_candidates, n)
-  cand_pos = np.argpartition(keys, n - k)[n - k:] if n > k else np.arange(n)
-  vals = keys[cand_pos]
+  if n:
+    W = width + 2
+    y64 = ys.astype(np.int64)
+    key = y64 * W + xs
+    endkey = y64 * W + xe
+    row_first = np.searchsorted(ys, np.arange(height + 1), side="left")
+    prev_lo = row_first[np.maximum(ys - 1, 0)]
+    prev_hi = row_first[ys]
+    lo = np.searchsorted(endkey, (y64 - 1) * W + xs - 1, side="left")
+    hi = np.searchsorted(key, (y64 - 1) * W + xe + 1, side="right")
+    lo = np.maximum(lo, prev_lo)
+    hi = np.minimum(hi, prev_hi)
+    counts = np.where(ys > 0, np.maximum(hi - lo, 0), 0)
+    tot = int(counts.sum())
+    if tot:
+      u = np.repeat(np.arange(n, dtype=np.int32), counts)
+      off = np.arange(tot, dtype=np.int32) - np.repeat(np.cumsum(counts) - counts, counts)
+      v = np.repeat(lo.astype(np.int32), counts) + off
+      for _ in range(24):
+        pu, pv = parent[u], parent[v]
+        np.minimum.at(parent, np.maximum(pu, pv), np.minimum(pu, pv))
+        new = parent[parent]
+        if np.array_equal(new, parent): break
+        parent = new
+    for _ in range(int(math.ceil(math.log2(max(n, 2)))) + 2): parent = parent[parent]
+  roots = np.flatnonzero(parent == np.arange(n, dtype=np.int32))
   # cv2.findContours order is reverse scan order: descending (first_y, first_x)
-  roots = np.sort(vals[vals >= 0])[::-1][:max_candidates]
+  order = np.argsort(ys[roots].astype(np.int64) * width + xs[roots])[::-1]
+  roots = roots[order][:max_candidates]
   count = roots.size
-  slot_of_root = np.full(n, -1, dtype=np.int32)
-  slot_of_root[roots] = np.arange(count, dtype=np.int32)
-  labels = slot_of_root[parent]
-  labels[~flat] = -1
-  return labels.reshape(height, width), count
-
-def _min_area_rects(labels: np.ndarray, height: int, width: int, max_candidates: int, n_angles: int = 180):
-  # min area enclosing rectangle via support functions over a fixed angle grid + fixed ternary refinement (no linalg)
-  lab = np.maximum(labels.reshape(-1), 0)
-  valid = labels.reshape(-1) >= 0
-  y_int = np.repeat(np.arange(height, dtype=np.int32), width)
-  x_int = np.tile(np.arange(width, dtype=np.int32), height)
-  row_min = np.full((max_candidates, height), width, dtype=np.float32)
-  row_max = np.full((max_candidates, height), -1.0, dtype=np.float32)
-  col_min = np.full((max_candidates, width), height, dtype=np.float32)
-  col_max = np.full((max_candidates, width), -1.0, dtype=np.float32)
-  xf = x_int.astype(np.float32); yf = y_int.astype(np.float32)
-  np.minimum.at(row_min, (lab, y_int), np.where(valid, xf, np.float32(width)))
-  np.maximum.at(row_max, (lab, y_int), np.where(valid, xf, np.float32(-1)))
-  np.minimum.at(col_min, (lab, x_int), np.where(valid, yf, np.float32(height)))
-  np.maximum.at(col_max, (lab, x_int), np.where(valid, yf, np.float32(-1)))
-
-  row_valid = row_min < width
-  active = row_valid.any(axis=1)
-  r0 = np.argmax(row_valid, axis=1)
-  px0 = np.take_along_axis(row_min, r0[:, None], axis=1)[:, 0]
-  py0 = r0.astype(np.float32)
-  px0 = np.where(active, px0, np.float32(0)).astype(np.float32)
-  py0 = np.where(active, py0, np.float32(0)).astype(np.float32)
-  rows = np.broadcast_to(np.arange(height, dtype=np.float32)[None, :], (max_candidates, height))
-  cols = np.broadcast_to(np.arange(width, dtype=np.float32)[None, :], (max_candidates, width))
-  col_valid = col_min < height
-  x1 = np.where(row_valid, row_min, px0[:, None])
-  y1 = np.where(row_valid, rows, py0[:, None])
-  x2 = np.where(row_valid, row_max, px0[:, None])
-  x3 = np.where(col_valid, cols, px0[:, None])
-  y3 = np.where(col_valid, col_min, py0[:, None])
-  x4 = np.where(col_valid, cols, px0[:, None])
-  y4 = np.where(col_valid, col_max, py0[:, None])
-  px = np.concatenate([x1, x2, x3, x4], axis=1).astype(np.float32)
-  py = np.concatenate([y1, y1, y3, y4], axis=1).astype(np.float32)
-
-  angles = np.arange(n_angles, dtype=np.float32) * np.float32(math.pi / n_angles)
-  ca, sa = np.cos(angles), np.sin(angles)
-  smax = np.empty((max_candidates, n_angles), dtype=np.float32)
-  smin = np.empty((max_candidates, n_angles), dtype=np.float32)
-  for k in range(n_angles):
-    proj = px * ca[k] + py * sa[k]
-    smax[:, k] = proj.max(axis=1)
-    smin[:, k] = proj.min(axis=1)
-  widths = smax - smin
-  areas = widths * np.roll(widths, -n_angles // 2, axis=1)
-  theta = angles[np.argmin(areas, axis=1)]
-
-  def eval_areas(th):
-    c = np.cos(th).astype(np.float32)[:, None]; s = np.sin(th).astype(np.float32)[:, None]
-    pu = px * c + py * s; u0, u1 = pu.min(axis=1), pu.max(axis=1)
-    pv = -px * s + py * c; v0, v1 = pv.min(axis=1), pv.max(axis=1)
-    return (u1 - u0) * (v1 - v0)
-
-  delta = math.pi / n_angles
-  lo, hi = theta - delta, theta + delta
-  for _ in range(16):
-    m1 = lo + (hi - lo) / 3.0; m2 = hi - (hi - lo) / 3.0
-    a1, a2 = eval_areas(m1), eval_areas(m2)
-    left = a1 <= a2
-    hi = np.where(left, m2, hi); lo = np.where(left, lo, m1)
-  theta = (lo + hi) / 2.0
-  c = np.cos(theta).astype(np.float32)[:, None]; s = np.sin(theta).astype(np.float32)[:, None]
-  pu = px * c + py * s; u0, u1 = pu.min(axis=1), pu.max(axis=1)
-  pv = -px * s + py * c; v0, v1 = pv.min(axis=1), pv.max(axis=1)
-  w, h = u1 - u0, v1 - v0
-  cu, cv_ = (u0 + u1) / 2.0, (v0 + v1) / 2.0
-  cos, sin = np.cos(theta).astype(np.float32), np.sin(theta).astype(np.float32)
-  cx, cy = cu * cos - cv_ * sin, cu * sin + cv_ * cos
-  su = np.array([1, 1, -1, -1], dtype=np.float32)[None, :]
-  sv = np.array([1, -1, -1, 1], dtype=np.float32)[None, :]
-  hw, hh = (w / 2.0)[:, None], (h / 2.0)[:, None]
-  x = cx[:, None] + su * hw * cos[:, None] + sv * hh * (-sin[:, None])
-  y = cy[:, None] + su * hw * sin[:, None] + sv * hh * cos[:, None]
-  return np.stack([x, y], axis=-1), w, h, theta, active
+  slot = np.full(n, -1, dtype=np.int32)
+  slot[roots] = np.arange(count, dtype=np.int32)
+  return slot[parent], count
 
 def _line_mask(mask: np.ndarray, x0: int, y0: int, x1: int, y1: int):
   height, width = mask.shape
@@ -846,18 +781,73 @@ def _boxes_from_bitmap(
   x_pad = x_offset / scale
   y_pad = y_offset / scale
 
-  labels, count = _connected_component_slots(bitmap, max_candidates)
-  corners, w, h, theta, active = _min_area_rects(labels, height, width, max_candidates)
+  ys, xs, xe = _bitmap_runs(bitmap)
+  comp, count = _run_components(ys, xs, xe, width, height, max_candidates)
+  if count == 0: return np.zeros((0, 4, 2), dtype=np.int16)
+
+  # run endpoints contain every support-function extreme of each component
+  keep_run = comp >= 0
+  c = comp[keep_run]
+  px = np.concatenate([xs[keep_run], xe[keep_run]]).astype(np.float32)
+  py = np.concatenate([ys[keep_run], ys[keep_run]]).astype(np.float32)
+  pc = np.concatenate([c, c])
+  order = np.argsort(pc, kind="stable")
+  px, py, pc = px[order], py[order], pc[order]
+  starts = np.searchsorted(pc, np.arange(count, dtype=np.int32))
+
+  def seg_minmax(pu):
+    return (np.diagonal(np.minimum.reduceat(pu, starts, axis=1)),
+            np.diagonal(np.maximum.reduceat(pu, starts, axis=1)))
+
+  # coarse min-area-rect angle sweep over a fixed grid
+  n_angles = 180
+  angles = np.arange(n_angles, dtype=np.float32) * np.float32(math.pi / n_angles)
+  ca, sa = np.cos(angles), np.sin(angles)
+  proj = ca[:, None] * px[None, :] + sa[:, None] * py[None, :]
+  widths = np.maximum.reduceat(proj, starts, axis=1) - np.minimum.reduceat(proj, starts, axis=1)
+  areas = widths * np.roll(widths, -n_angles // 2, axis=0)
+  theta = angles[np.argmin(areas, axis=0)]
+
+  # fixed ternary refinement per component
+  def eval_areas(th):
+    cc = np.cos(th).astype(np.float32)[:, None]
+    ss = np.sin(th).astype(np.float32)[:, None]
+    pu = px[None, :] * cc + py[None, :] * ss
+    u0, u1 = seg_minmax(pu)
+    pv = -px[None, :] * ss + py[None, :] * cc
+    v0, v1 = seg_minmax(pv)
+    return (u1 - u0) * (v1 - v0)
+
+  delta = math.pi / n_angles
+  lo, hi = theta - delta, theta + delta
+  for _ in range(16):
+    m1 = lo + (hi - lo) / 3.0; m2 = hi - (hi - lo) / 3.0
+    left = eval_areas(m1) <= eval_areas(m2)
+    hi = np.where(left, m2, hi); lo = np.where(left, lo, m1)
+  theta = (lo + hi) / 2.0
+
+  cos = np.cos(theta).astype(np.float32); sin = np.sin(theta).astype(np.float32)
+  pu = px[None, :] * cos[:, None] + py[None, :] * sin[:, None]
+  u0, u1 = seg_minmax(pu)
+  pv = -px[None, :] * sin[:, None] + py[None, :] * cos[:, None]
+  v0, v1 = seg_minmax(pv)
+  w, h = u1 - u0, v1 - v0
+  cu, cv = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+  cx, cy = cu * cos - cv * sin, cu * sin + cv * cos
+  su = np.array([1, 1, -1, -1], dtype=np.float32)[None, :]
+  sv = np.array([1, -1, -1, 1], dtype=np.float32)[None, :]
+  hw, hh = (w / 2.0)[:, None], (h / 2.0)[:, None]
+  ex = cx[:, None] + su * hw * cos[:, None] + sv * hh * (-sin[:, None])
+  ey = cy[:, None] + su * hw * sin[:, None] + sv * hh * cos[:, None]
+  corners = np.stack([ex, ey], axis=-1)
+
   distance = (w * h * unclip_ratio) / (2.0 * np.maximum(w + h, 1e-6))
   we, he = w + 2.0 * distance, h + 2.0 * distance
   short_side = np.minimum(we, he)
-  scores = np.zeros(max_candidates, dtype=np.float32)
-  out_boxes = np.zeros((max_candidates, 4, 2), dtype=np.float32)
-  su = np.array([1, 1, -1, -1], dtype=np.float32)
-  sv = np.array([1, -1, -1, 1], dtype=np.float32)
+  out_boxes = np.zeros((count, 4, 2), dtype=np.float32)
+  scores = np.zeros(count, dtype=np.float32)
 
-  for i in range(max_candidates):
-    if not active[i]: continue
+  for i in range(count):
     box = _sort_quad(corners[i])
     xmin = max(0, min(math.floor(float(box[:, 0].min())), width - 1))
     xmax = max(0, min(math.ceil(float(box[:, 0].max())), width - 1))
@@ -866,11 +856,10 @@ def _boxes_from_bitmap(
     q = box.copy(); q[:, 0] -= xmin; q[:, 1] -= ymin
     mask = _quad_mask(q.astype(np.int32), ymax - ymin + 1, xmax - xmin + 1)
     scores[i] = prediction[ymin:ymax + 1, xmin:xmax + 1][mask].mean() if mask.any() else 0.0
-    center = corners[i].mean(axis=0)
-    cos, sin = math.cos(float(theta[i])), math.sin(float(theta[i]))
-    ex = center[0] + su * (we[i] * 0.5) * cos + sv * (he[i] * 0.5) * (-sin)
-    ey = center[1] + su * (we[i] * 0.5) * sin + sv * (he[i] * 0.5) * cos
-    expanded = _sort_quad(np.stack([ex, ey], axis=-1))
+    cos_i, sin_i = math.cos(float(theta[i])), math.sin(float(theta[i]))
+    exi = (cx[i] + su * (we[i] * 0.5) * cos_i + sv * (he[i] * 0.5) * (-sin_i)).reshape(-1)
+    eyi = (cy[i] + su * (we[i] * 0.5) * sin_i + sv * (he[i] * 0.5) * cos_i).reshape(-1)
+    expanded = _sort_quad(np.stack([exi, eyi], axis=-1))
 
     expanded[:, 0] = np.clip(
       np.round(expanded[:, 0] * width_scale - x_pad),
@@ -884,7 +873,7 @@ def _boxes_from_bitmap(
 
     out_boxes[i] = expanded
 
-  keep = active & (short_side >= min_size + 2) & (scores >= box_threshold)
+  keep = (short_side >= min_size + 2) & (scores >= box_threshold)
   idx = np.nonzero(keep)[0]
   boxes = out_boxes[idx].astype(np.int16)
   return boxes
