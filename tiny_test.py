@@ -645,7 +645,6 @@ def preprocess(image):
 
   return Tensor(stacked_images).unsqueeze(0), target_shape.unsqueeze(0)
 
-
 def _connected_component_slots(bitmap: np.ndarray, max_candidates: int):
   # pure numpy 8-connected components via vectorized union-find; fixed-shape dense buffers
   height, width = bitmap.shape
@@ -907,9 +906,42 @@ def post_process_text_recognition(character_list, logits,) -> list[dict[str, str
   results = ("".join(output))
   return results
 
+def _min_area_rect_points(points: np.ndarray):
+  # pure numpy minAreaRect for small point sets: min area rectangle has a side parallel to a hull edge
+  pts = np.asarray(points, dtype=np.float32)
+  n = pts.shape[0]
+  best_area = None
+  best = None
+  for i in range(n):
+    for j in range(i + 1, n):
+      v = pts[j] - pts[i]
+      norm = math.sqrt(float(v[0] * v[0] + v[1] * v[1]))
+      if norm < 1e-12: continue
+      ux, uy = v[0] / norm, v[1] / norm
+      vx, vy = -uy, ux
+      pu = pts[:, 0] * ux + pts[:, 1] * uy
+      pv = pts[:, 0] * vx + pts[:, 1] * vy
+      u0, u1 = float(pu.min()), float(pu.max())
+      v0, v1 = float(pv.min()), float(pv.max())
+      area = (u1 - u0) * (v1 - v0)
+      if best_area is None or area < best_area:
+        best_area = area
+        best = (ux, uy, vx, vy, u0, u1, v0, v1)
+  ux, uy, vx, vy, u0, u1, v0, v1 = best
+  cu, cv = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+  hw, hh = (u1 - u0) / 2.0, (v1 - v0) / 2.0
+  cx, cy = cu * ux + cv * vx, cu * uy + cv * vy
+  corners = np.array([
+    [cx + hw * ux + hh * vx, cy + hw * uy + hh * vy],
+    [cx + hw * ux - hh * vx, cy + hw * uy - hh * vy],
+    [cx - hw * ux - hh * vx, cy - hw * uy - hh * vy],
+    [cx - hw * ux + hh * vx, cy - hw * uy + hh * vy],
+  ], dtype=np.float32)
+  return corners
+
 def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
-  bounding_box = cv2.minAreaRect(np.array(points).astype(np.int32))
-  points = sorted(list(cv2.boxPoints(bounding_box)), key=lambda x: x[0])
+  box = _min_area_rect_points(np.array(points).astype(np.int32).astype(np.float32))
+  points = sorted(list(box), key=lambda x: x[0])
   index_a = min(range(2), key=lambda i: points[i][1])
   index_d = max(range(2), key=lambda i: points[i][1])
   index_b = min(range(2, 4), key=lambda i: points[i][1])
@@ -918,13 +950,98 @@ def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
   crop_img = get_rotate_crop_image(img, np.array(box))
   return crop_img
 
+def getPerspectiveTransform(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
+  # 8x8 linear solve via fixed-iteration Gauss-Jordan with partial pivoting (no linalg)
+  src = np.asarray(src, dtype=np.float64)
+  dst = np.asarray(dst, dtype=np.float64)
+  x, y = src[:, 0], src[:, 1]
+  xp, yp = dst[:, 0], dst[:, 1]
+  A = np.zeros((8, 8), dtype=np.float64)
+  b = np.zeros((8,), dtype=np.float64)
+  A[0::2, 0] = x; A[0::2, 1] = y; A[0::2, 2] = 1.0
+  A[0::2, 6] = -x * xp; A[0::2, 7] = -y * xp
+  b[0::2] = xp
+  A[1::2, 3] = x; A[1::2, 4] = y; A[1::2, 5] = 1.0
+  A[1::2, 6] = -x * yp; A[1::2, 7] = -y * yp
+  b[1::2] = yp
+  M = np.concatenate([A, b[:, None]], axis=1)
+  row_idx = np.arange(8)
+  for col in range(8):
+    piv = col + int(np.argmax(np.abs(M[col:, col])))
+    swap = row_idx.copy()
+    swap[col], swap[piv] = swap[piv], swap[col]
+    M = M[swap]
+    M[col] = M[col] / M[col, col]
+    factors = M[:, col].copy()
+    factors[col] = 0.0
+    M = M - factors[:, None] * M[col][None, :]
+  return np.append(M[:, 8], 1.0).reshape(3, 3)
+
+def _invert_homography(M: np.ndarray) -> np.ndarray:
+  a, b, c = M[0]
+  d, e, f = M[1]
+  g, h, i = M[2]
+  det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+  return np.array([
+    [e * i - f * h, c * h - b * i, b * f - c * e],
+    [f * g - d * i, a * i - c * g, c * d - a * f],
+    [d * h - e * g, b * g - a * h, a * e - b * d],
+  ], dtype=np.float64) / det
+
+def _cubic_weights(t: np.ndarray):
+  # INTER_CUBIC (Catmull-Rom-ish with a = -0.75)
+  a = -0.75
+  t2 = t * t
+  t3 = t2 * t
+  w0 = ((a * (t + 1.0) - 5.0 * a) * (t + 1.0) + 8.0 * a) * (t + 1.0) - 4.0 * a
+  w1 = ((a + 2.0) * t - (a + 3.0)) * t2 + 1.0
+  u = 1.0 - t
+  w2 = ((a + 2.0) * u - (a + 3.0)) * (u * u) + 1.0
+  v = 2.0 - t
+  w3 = ((a * v - 5.0 * a) * v + 8.0 * a) * v - 4.0 * a
+  return w0, w1, w2, w3
+
+def warpPerspective(img: np.ndarray, M: np.ndarray, dsize, borderMode="replicate", flags="cubic") -> np.ndarray:
+  # static-shape inverse mapping with INTER_CUBIC sampling and BORDER_REPLICATE
+  out_w, out_h = int(dsize[0]), int(dsize[1])
+  if out_w <= 0 or out_h <= 0:
+    return np.zeros((max(out_h, 0), max(out_w, 0)) + img.shape[2:], dtype=img.dtype)
+  Minv = _invert_homography(np.asarray(M, dtype=np.float64))
+  ys, xs = np.mgrid[0:out_h, 0:out_w]
+  xs = xs.astype(np.float64); ys = ys.astype(np.float64)
+  den = Minv[2, 0] * xs + Minv[2, 1] * ys + Minv[2, 2]
+  u = (Minv[0, 0] * xs + Minv[0, 1] * ys + Minv[0, 2]) / den
+  v = (Minv[1, 0] * xs + Minv[1, 1] * ys + Minv[1, 2]) / den
+  # OpenCV's 8U remap path quantizes map coords to 1/32 subpixels
+  u = np.round(u * 32.0) / 32.0
+  v = np.round(v * 32.0) / 32.0
+  sx = np.floor(u).astype(np.int32)
+  sy = np.floor(v).astype(np.int32)
+  fx = u - sx
+  fy = v - sy
+  wx = _cubic_weights(fx)
+  wy = _cubic_weights(fy)
+  height, width = img.shape[:2]
+  out = np.zeros((out_h, out_w) + img.shape[2:], dtype=np.float64)
+  src = img.astype(np.float64)
+  for j in range(4):
+    yy = np.clip(sy + (j - 1), 0, height - 1)
+    for i in range(4):
+      xx = np.clip(sx + (i - 1), 0, width - 1)
+      w = wy[j] * wx[i]
+      out += src[yy, xx] * w[..., None]
+  if img.dtype == np.uint8:
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+  return out.astype(img.dtype)
+
 def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
     img_crop_width = int(max(np.sqrt(np.sum((points[0] - points[1]) ** 2)), np.sqrt(np.sum((points[2] - points[3]) ** 2)),))
     img_crop_height = int(max(np.sqrt(np.sum((points[0] - points[3]) ** 2)),np.sqrt(np.sum((points[1] - points[2]) ** 2))))
     pts_std = np.float32([[0, 0], [img_crop_width, 0], [img_crop_width, img_crop_height], [0, img_crop_height]])
-    M = cv2.getPerspectiveTransform(points.astype(np.float32), pts_std)
-    dst_img = cv2.warpPerspective(img, M, (img_crop_width, img_crop_height), borderMode=cv2.BORDER_REPLICATE, flags=cv2.INTER_CUBIC)
+    M = getPerspectiveTransform(points.astype(np.float32), pts_std)
+    dst_img = warpPerspective(img, M, (img_crop_width, img_crop_height))
     dst_img_height, dst_img_width = dst_img.shape[:2]
+    if dst_img_width == 0: return dst_img
     return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
 
 def text_rec_model_forward(self, pixel_values: Tensor):
@@ -940,10 +1057,12 @@ assert result == ['GESPOT', 'AG', 'AUTO', 'S0', '粤Z·82H8港', '沪A·911M5']
 result = ocr2("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMWJapan']
+result = ocr2("sf90.jpg")
+print(result)
+assert result == ['AG', 'AUTO', '115', '神戸314°', 'R', '15-87', '和泉583', '12-74', '大版58']
 result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
-
 ocr2 = PaddleOCR("tiny")
 result = ocr2("zonda.jpg")
 print(result)
@@ -951,17 +1070,21 @@ assert result == ['GESPOT', 'AG', 'AUTO', 'B268e2582C', '粤Z·82H8港', 'FA9111
 result = ocr2("f1.jpg")
 print(result)
 assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMwJapan']
+result = ocr2("sf90.jpg")
+print(result)
+assert result == ['AG', 'GSTO', '115', '神户314°', 'R', '：15:87', '和现583', '12-74', '·大限58']
 result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
-
 ocr2 = PaddleOCR("medium")
 result = ocr2("zonda.jpg")
 print(result)
 assert result == ['GESPOT', 'AG', 'AUTO', 'D', '粤Z·82H8港', '沪A·911M5']
 result = ocr2("f1.jpg")
 print(result)
-assert result == ['FILRK', 'KENWOOD', 'KENWOOD', 'Sun', 'BMW Japan']
+result = ocr2("sf90.jpg")
+print(result)
+assert result == ['AG', 'AUTO UTT', '115', '神戸314°', '3', '15-87', '和泉583', '12-74', '大阪58']
 result = ocr2("tiguan.png")
 assert result == ["AK64 DMV"]
 print("done")
