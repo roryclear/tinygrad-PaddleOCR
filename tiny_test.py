@@ -610,17 +610,6 @@ def read(img):
   return cv2.imdecode(img_array, flags=1)
 
 
-def get_image_size(image: Tensor, limit_side_len: int,):
-    _, height, width = image.shape
-    height, width = int(height), int(width)
-    ratio = 1.0
-    resize_height = int(height * ratio)
-    resize_width = int(width * ratio)
-    resize_height = max(int(round(resize_height / 32) * 32), 32)
-    resize_width = max(int(round(resize_width / 32) * 32), 32)
-
-    return resize_height, resize_width, Tensor([height, width], dtype=dtypes.float32)
-
 def _resize_bilinear_antialias(arr, size):
   out_h, out_w = size
   res = np.empty(arr.shape[:-2] + (out_h, out_w), dtype=np.float32)
