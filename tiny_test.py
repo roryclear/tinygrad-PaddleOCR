@@ -52,8 +52,21 @@ class PaddleOCR:
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
     logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
 
-    predictions = post_process_object_detection(logits, threshold=0.3, target_sizes=target_sizes, box_threshold=0.6, unclip_ratio=(1.5),)
-    polys = [_normalize_dt_polys(pred["boxes"]) for pred in predictions]
+    # post process
+    box_threshold = 0.6
+    threshold = 0.3
+    max_candidates = 1000
+    min_size = 3
+    unclip_ratio = 1.5
+    results = []
+    prediction = logits[0][0].numpy()
+    size = target_sizes[0].numpy()
+    src_height, src_width = size
+    mask = prediction > threshold
+    boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    results.append({"boxes": Tensor(boxes), "scores": Tensor(np.array(scores, dtype=np.float32)),})
+
+    polys = [_normalize_dt_polys(pred["boxes"]) for pred in results]
 
     det_results = polys[0]
 
@@ -709,24 +722,6 @@ def _boxes_from_bitmap(
       scores.append(score)
   return np.array(boxes, dtype=np.int16), scores
 
-def post_process_object_detection(
-    last_hidden_state,
-    threshold: float = 0.3,
-    target_sizes=None,
-    box_threshold: float = 0.6,
-    max_candidates: int = 1000,
-    min_size: int = 3,
-    unclip_ratio: float = 1.5,
-):
-  results = []
-  prediction = last_hidden_state[0][0].numpy()
-  size = target_sizes[0].numpy()
-  src_height, src_width = size
-  mask = prediction > threshold
-  boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
-  results.append({"boxes": Tensor(boxes), "scores": Tensor(np.array(scores, dtype=np.float32)),})
-  return results
-
 def _normalize_dt_polys(boxes) -> np.ndarray:
   polys = boxes.numpy().astype(np.int16, copy=False)
   return polys
@@ -816,7 +811,6 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
        
-
 ocr2 = PaddleOCR("small")
 result = ocr2("zonda.jpg")
 print(result)
