@@ -51,6 +51,7 @@ class PaddleOCR:
     logits = self.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
     return logits[0][0]
 
+  @TinyJit
   def rec(self, pixel_values):
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
@@ -84,7 +85,7 @@ class PaddleOCR:
     
     rec_results = []
     for sub in all_subs:
-      pixel_values = image_processor_preprocess(img=sub)
+      pixel_values = image_processor_preprocess(img=sub).contiguous().realize()
       logits = self.rec(pixel_values=pixel_values)
       res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
