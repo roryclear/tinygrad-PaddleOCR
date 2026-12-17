@@ -1001,11 +1001,9 @@ def _cubic_weights(t: np.ndarray):
   w3 = ((a * v - 5.0 * a) * v + 8.0 * a) * v - 4.0 * a
   return w0, w1, w2, w3
 
-def warpPerspective(img: np.ndarray, M: np.ndarray, dsize, borderMode="replicate", flags="cubic") -> np.ndarray:
+def warpPerspective(img: np.ndarray, M: np.ndarray, dsize) -> np.ndarray:
   # static-shape inverse mapping with INTER_CUBIC sampling and BORDER_REPLICATE
   out_w, out_h = int(dsize[0]), int(dsize[1])
-  if out_w <= 0 or out_h <= 0:
-    return np.zeros((max(out_h, 0), max(out_w, 0)) + img.shape[2:], dtype=img.dtype)
   Minv = _invert_homography(np.asarray(M, dtype=np.float64))
   ys, xs = np.mgrid[0:out_h, 0:out_w]
   xs = xs.astype(np.float64); ys = ys.astype(np.float64)
