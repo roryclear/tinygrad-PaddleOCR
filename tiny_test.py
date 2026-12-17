@@ -34,6 +34,7 @@ class PaddleOCR:
     else:
       with open("character_list.pkl", "rb") as f: self.character_list = pickle.load(f)
 
+  @TinyJit
   def det(self, pixel_values):
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
     hidden_states = (hidden_state,)
@@ -48,7 +49,7 @@ class PaddleOCR:
 
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
     logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
-    return logits[0][0].numpy()
+    return logits[0][0]
 
   def __call__(self, input):
     image = read(input)
@@ -56,8 +57,8 @@ class PaddleOCR:
     raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
 
-
-    prediction = self.det(pixel_values=pixel_values)
+    
+    prediction = self.det(pixel_values=pixel_values).numpy()
 
     # post process
     box_threshold = 0.6
