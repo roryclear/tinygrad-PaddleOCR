@@ -4,7 +4,7 @@ import cv2
 from PIL import Image
 import math
 import copy
-from tinygrad import Tensor, nn, dtypes
+from tinygrad import Tensor, nn, dtypes, TinyJit
 from tinygrad.nn.state import safe_load, load_state_dict
 from tinygrad.helpers import fetch
 
@@ -34,13 +34,7 @@ class PaddleOCR:
     else:
       with open("character_list.pkl", "rb") as f: self.character_list = pickle.load(f)
 
-  def __call__(self, input):
-    image = read(input)
-    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    raw_img = Image.fromarray(raw_img)
-    pixel_values, target_sizes = preprocess(image=raw_img)
-
-    print("rory size =",pixel_values.shape)
+  def det(self, pixel_values):
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
     hidden_states = (hidden_state,)
 
@@ -54,8 +48,16 @@ class PaddleOCR:
 
     hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
     logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+    return logits[0][0].numpy()
 
-    print("rory out size =",logits.shape, logits.dtype,"\n")
+  def __call__(self, input):
+    image = read(input)
+    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    raw_img = Image.fromarray(raw_img)
+    pixel_values, target_sizes = preprocess(image=raw_img)
+
+
+    prediction = self.det(pixel_values=pixel_values)
 
     # post process
     box_threshold = 0.6
@@ -64,7 +66,6 @@ class PaddleOCR:
     min_size = 3
     unclip_ratio = 1.5
     results = []
-    prediction = logits[0][0].numpy()
     size = target_sizes.numpy()
     src_height, src_width = size
     mask = prediction > threshold
@@ -420,9 +421,6 @@ class PPOCRV6SmallDetConvBatchnormLayer():
     hidden_states = self.norm(hidden_states)
     hidden_states = hidden_states.relu()
     return hidden_states
-
-def to_tiny(x): return Tensor(x.detach().numpy())
-
 
 class PPOCRV6SmallDetHead():
   def __init__(self):
