@@ -15,6 +15,15 @@ class Blank: pass
 IMAGE_SIZE = 2560
 import time
 
+# from clearcam
+def jit_infer(fn, *x, jit_cache):
+  shapes = tuple(xi.shape if hasattr(xi, "shape") else xi for xi in x)
+  if shapes not in jit_cache:
+    @TinyJit
+    def compiled(*x): return fn(*x)
+    jit_cache[shapes] = compiled
+  return jit_cache[shapes](*x)
+
 class PaddleOCR:
   def __init__(self, size="small"):
     self.paddlex_pipeline = Blank()
@@ -34,7 +43,8 @@ class PaddleOCR:
     else:
       with open("character_list.pkl", "rb") as f: self.character_list = pickle.load(f)
 
-  @TinyJit
+    self.jit_cache = {}
+
   def det(self, pixel_values):
     hidden_state = self.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
     hidden_states = (hidden_state,)
@@ -59,8 +69,7 @@ class PaddleOCR:
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     pixel_values, target_sizes = preprocess(image=raw_img)
 
-    
-    prediction = self.det(pixel_values=pixel_values).numpy()
+    prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
     box_threshold = 0.6
     threshold = 0.3
@@ -84,8 +93,8 @@ class PaddleOCR:
     
     rec_results = []
     for sub in all_subs:
-      pixel_values = image_processor_preprocess(img=sub)
-      logits = self.rec(pixel_values=pixel_values)
+      pixel_values = image_processor_preprocess(img=sub).contiguous().realize()
+      logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
       res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
     return rec_results
