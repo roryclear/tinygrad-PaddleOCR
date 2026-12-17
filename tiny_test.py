@@ -1,7 +1,6 @@
 from collections import UserDict
 import numpy as np
 import cv2
-from PIL import Image
 import math
 import copy
 from tinygrad import Tensor, nn, dtypes, TinyJit
@@ -54,7 +53,6 @@ class PaddleOCR:
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    raw_img = Image.fromarray(raw_img)
     pixel_values, target_sizes = preprocess(image=raw_img)
 
     
@@ -87,8 +85,7 @@ class PaddleOCR:
 
     rec_results = []
     for sub in all_subs:
-      img = Image.fromarray(sub)
-      pixel_values = image_processor_preprocess(img=img)
+      pixel_values = image_processor_preprocess(img=sub)
       logits = ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
       res = post_process_text_recognition(ocr2.character_list, logits)
       rec_results.append(res)
@@ -619,11 +616,12 @@ def _resize_bilinear_antialias(arr, size):
   res = np.empty(arr.shape[:-2] + (out_h, out_w), dtype=np.float32)
   for idx in np.ndindex(arr.shape[:-2]):
     ch = np.ascontiguousarray(arr[idx], dtype=np.float32)
-    res[idx] = np.asarray(Image.fromarray(ch).resize((out_w, out_h), Image.BILINEAR))
+    interp = cv2.INTER_AREA if (out_h <= ch.shape[0] and out_w <= ch.shape[1]) else cv2.INTER_LINEAR
+    res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
 
 def preprocess(image):
-  width, height = image.size
+  height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
   target_shape = Tensor([height, width], dtype=dtypes.float32)
@@ -635,7 +633,7 @@ def preprocess(image):
   resize_height = max(1, int(round(height * scale)))
 
   # Convert image to CHW
-  stacked_images = np.array(image, dtype=np.float32).transpose(2, 0, 1)
+  stacked_images = np.asarray(image, dtype=np.float32).transpose(2, 0, 1)
 
   # Resize without stretching
   stacked_images = _resize_bilinear_antialias(
@@ -934,7 +932,7 @@ def pad(image):
   return image
 
 def image_processor_preprocess(img):
-  image = np.array(img)
+  image = np.asarray(img)
   image = Tensor(image.transpose(2, 0, 1)).unsqueeze(0)
 
   target_height, target_width = get_target_size(image.shape[-2:])
