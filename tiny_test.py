@@ -36,23 +36,23 @@ class PaddleOCR:
 
   @TinyJit
   def det(self, pixel_values):
-    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
+    hidden_state = self.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.convolution(pixel_values)
     hidden_states = (hidden_state,)
 
-    for block in ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
+    for block in self.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.encoder.blocks:
       hidden_state = block(hidden_state)
       hidden_states += (hidden_state,)
 
     hidden_state = ()
-    # stage_names from ocr.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
+    # stage_names from self.paddlex_pipeline._pipeline.text_det_model.infer.model.backbone.stage_names
     for i in range(1, 5): hidden_state += (hidden_states[i],)
 
-    hidden_state = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
-    logits = ocr2.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
+    hidden_state = self.paddlex_pipeline._pipeline.text_det_model.infer.model.neck(hidden_state)
+    logits = self.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
     return logits[0][0]
 
   def rec(self, pixel_values):
-    return ocr2.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
+    return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
   def __call__(self, input):
     image = read(input)
@@ -86,7 +86,7 @@ class PaddleOCR:
     for sub in all_subs:
       pixel_values = image_processor_preprocess(img=sub)
       logits = self.rec(pixel_values=pixel_values)
-      res = post_process_text_recognition(ocr2.character_list, logits)
+      res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
     return rec_results
 
