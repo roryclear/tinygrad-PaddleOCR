@@ -68,8 +68,8 @@ class PaddleOCR:
     size = target_sizes.numpy()
     src_height, src_width = size
     mask = prediction > threshold
-    boxes, scores = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
-    results.append({"boxes": Tensor(boxes), "scores": Tensor(np.array(scores, dtype=np.float32)),})
+    boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    results.append({"boxes": Tensor(boxes)})
 
     polys = [_normalize_dt_polys(pred["boxes"]) for pred in results]
 
@@ -893,7 +893,7 @@ def _boxes_from_bitmap(
   keep = active & (short_side >= min_size + 2) & (scores >= box_threshold)
   idx = np.nonzero(keep)[0]
   boxes = out_boxes[idx].astype(np.int16)
-  return boxes, scores[idx].tolist()
+  return boxes
 
 def _normalize_dt_polys(boxes) -> np.ndarray:
   polys = boxes.numpy().astype(np.int16, copy=False)
