@@ -55,7 +55,7 @@ class PaddleOCR:
     # post process
     box_threshold = 0.6
     threshold = 0.3
-    max_candidates = 1000
+    max_candidates = 50
     min_size = 3
     unclip_ratio = 1.5
     results = []
