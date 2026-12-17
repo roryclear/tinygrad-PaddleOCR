@@ -646,42 +646,156 @@ def preprocess(image):
   return Tensor(stacked_images).unsqueeze(0), target_shape.unsqueeze(0)
 
 
-def _get_mini_boxes(contour):
-  bounding_box = cv2.minAreaRect(contour)
-  points = sorted(cv2.boxPoints(bounding_box), key=lambda x: x[0])
+def _connected_component_slots(bitmap: np.ndarray, max_candidates: int):
+  # pure numpy 8-connected components via vectorized union-find; fixed-shape dense buffers
+  height, width = bitmap.shape
+  n = height * width
+  idx = np.arange(n, dtype=np.int32).reshape(height, width)
+  pairs = []
+  for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
+    yd = slice(max(0, -dy), height - max(0, dy)); ys = slice(max(0, dy), height - max(0, -dy))
+    xd = slice(max(0, -dx), width - max(0, dx)); xs = slice(max(0, dx), width - max(0, -dx))
+    both = bitmap[yd, xd] & bitmap[ys, xs]
+    u = np.where(both, idx[yd, xd], 0).reshape(-1)
+    v = np.where(both, idx[ys, xs], 0).reshape(-1)
+    pairs.append((u, v))
 
-  left = sorted(points[:2], key=lambda x: x[1])
-  right = sorted(points[2:], key=lambda x: x[1])
+  parent = np.arange(n, dtype=np.int32)
+  n_steps = max(8, int(math.ceil(math.log2(max(n, 2)) / 4.0)) + 4)
+  for _ in range(n_steps):
+    for u, v in pairs:
+      pu, pv = parent[u], parent[v]
+      np.minimum.at(parent, np.maximum(pu, pv), np.minimum(pu, pv))
+    for _ in range(4): parent = parent[parent]
+  for _ in range(4): parent = parent[parent]
 
-  box = [
-      left[0],   # top-left
-      right[0],  # top-right
-      right[1],  # bottom-right
-      left[1]    # bottom-left
-  ]
+  flat = bitmap.reshape(-1)
+  flat_idx = np.arange(n, dtype=np.int32)
+  root_mask = flat & (parent == flat_idx)
+  keys = np.where(root_mask, flat_idx, -1)
+  k = min(max_candidates, n)
+  cand_pos = np.argpartition(keys, n - k)[n - k:] if n > k else np.arange(n)
+  vals = keys[cand_pos]
+  # cv2.findContours order is reverse scan order: descending (first_y, first_x)
+  roots = np.sort(vals[vals >= 0])[::-1][:max_candidates]
+  count = roots.size
+  slot_of_root = np.full(n, -1, dtype=np.int32)
+  slot_of_root[roots] = np.arange(count, dtype=np.int32)
+  labels = slot_of_root[parent]
+  labels[~flat] = -1
+  return labels.reshape(height, width), count
 
-  return box, min(bounding_box[1])
+def _min_area_rects(labels: np.ndarray, height: int, width: int, max_candidates: int, n_angles: int = 180):
+  # min area enclosing rectangle via support functions over a fixed angle grid + fixed ternary refinement (no linalg)
+  lab = np.maximum(labels.reshape(-1), 0)
+  valid = labels.reshape(-1) >= 0
+  y_int = np.repeat(np.arange(height, dtype=np.int32), width)
+  x_int = np.tile(np.arange(width, dtype=np.int32), height)
+  row_min = np.full((max_candidates, height), width, dtype=np.float32)
+  row_max = np.full((max_candidates, height), -1.0, dtype=np.float32)
+  col_min = np.full((max_candidates, width), height, dtype=np.float32)
+  col_max = np.full((max_candidates, width), -1.0, dtype=np.float32)
+  xf = x_int.astype(np.float32); yf = y_int.astype(np.float32)
+  np.minimum.at(row_min, (lab, y_int), np.where(valid, xf, np.float32(width)))
+  np.maximum.at(row_max, (lab, y_int), np.where(valid, xf, np.float32(-1)))
+  np.minimum.at(col_min, (lab, x_int), np.where(valid, yf, np.float32(height)))
+  np.maximum.at(col_max, (lab, x_int), np.where(valid, yf, np.float32(-1)))
 
-def _get_box_score(bitmap: np.ndarray, polygon_bounding_box: np.ndarray):
-  height, width = bitmap.shape[:2]
-  box = polygon_bounding_box.copy()
-  xmin = max(0, min(math.floor(box[:, 0].min()), width - 1))
-  xmax = max(0, min(math.ceil(box[:, 0].max()), width - 1))
-  ymin = max(0, min(math.floor(box[:, 1].min()), height - 1))
-  ymax = max(0, min(math.ceil(box[:, 1].max()), height - 1))
+  row_valid = row_min < width
+  active = row_valid.any(axis=1)
+  r0 = np.argmax(row_valid, axis=1)
+  px0 = np.take_along_axis(row_min, r0[:, None], axis=1)[:, 0]
+  py0 = r0.astype(np.float32)
+  px0 = np.where(active, px0, np.float32(0)).astype(np.float32)
+  py0 = np.where(active, py0, np.float32(0)).astype(np.float32)
+  rows = np.broadcast_to(np.arange(height, dtype=np.float32)[None, :], (max_candidates, height))
+  cols = np.broadcast_to(np.arange(width, dtype=np.float32)[None, :], (max_candidates, width))
+  col_valid = col_min < height
+  x1 = np.where(row_valid, row_min, px0[:, None])
+  y1 = np.where(row_valid, rows, py0[:, None])
+  x2 = np.where(row_valid, row_max, px0[:, None])
+  x3 = np.where(col_valid, cols, px0[:, None])
+  y3 = np.where(col_valid, col_min, py0[:, None])
+  x4 = np.where(col_valid, cols, px0[:, None])
+  y4 = np.where(col_valid, col_max, py0[:, None])
+  px = np.concatenate([x1, x2, x3, x4], axis=1).astype(np.float32)
+  py = np.concatenate([y1, y1, y3, y4], axis=1).astype(np.float32)
 
-  mask = np.zeros((ymax - ymin + 1, xmax - xmin + 1), dtype=np.uint8)
-  box[:, 0] = box[:, 0] - xmin
-  box[:, 1] = box[:, 1] - ymin
-  cv2.fillPoly(mask, box.reshape(1, -1, 2).astype(np.int32), 1)
-  return cv2.mean(bitmap[ymin : ymax + 1, xmin : xmax + 1], mask)[0]
+  angles = np.arange(n_angles, dtype=np.float32) * np.float32(math.pi / n_angles)
+  ca, sa = np.cos(angles), np.sin(angles)
+  smax = np.empty((max_candidates, n_angles), dtype=np.float32)
+  smin = np.empty((max_candidates, n_angles), dtype=np.float32)
+  for k in range(n_angles):
+    proj = px * ca[k] + py * sa[k]
+    smax[:, k] = proj.max(axis=1)
+    smin[:, k] = proj.min(axis=1)
+  widths = smax - smin
+  areas = widths * np.roll(widths, -n_angles // 2, axis=1)
+  theta = angles[np.argmin(areas, axis=1)]
 
-def _expand_box(points, ratio): # ai slop that replaces _unclip...seems to work
-  rect = cv2.minAreaRect(points)
-  (cx, cy), (w, h), angle = rect
-  distance = (w * h * ratio) / (2 * max(w + h, 1e-6))
-  expanded_rect = ((cx, cy), (w + 2 * distance, h + 2 * distance), angle)
-  return cv2.boxPoints(expanded_rect)
+  def eval_areas(th):
+    c = np.cos(th).astype(np.float32)[:, None]; s = np.sin(th).astype(np.float32)[:, None]
+    pu = px * c + py * s; u0, u1 = pu.min(axis=1), pu.max(axis=1)
+    pv = -px * s + py * c; v0, v1 = pv.min(axis=1), pv.max(axis=1)
+    return (u1 - u0) * (v1 - v0)
+
+  delta = math.pi / n_angles
+  lo, hi = theta - delta, theta + delta
+  for _ in range(16):
+    m1 = lo + (hi - lo) / 3.0; m2 = hi - (hi - lo) / 3.0
+    a1, a2 = eval_areas(m1), eval_areas(m2)
+    left = a1 <= a2
+    hi = np.where(left, m2, hi); lo = np.where(left, lo, m1)
+  theta = (lo + hi) / 2.0
+  c = np.cos(theta).astype(np.float32)[:, None]; s = np.sin(theta).astype(np.float32)[:, None]
+  pu = px * c + py * s; u0, u1 = pu.min(axis=1), pu.max(axis=1)
+  pv = -px * s + py * c; v0, v1 = pv.min(axis=1), pv.max(axis=1)
+  w, h = u1 - u0, v1 - v0
+  cu, cv_ = (u0 + u1) / 2.0, (v0 + v1) / 2.0
+  cos, sin = np.cos(theta).astype(np.float32), np.sin(theta).astype(np.float32)
+  cx, cy = cu * cos - cv_ * sin, cu * sin + cv_ * cos
+  su = np.array([1, 1, -1, -1], dtype=np.float32)[None, :]
+  sv = np.array([1, -1, -1, 1], dtype=np.float32)[None, :]
+  hw, hh = (w / 2.0)[:, None], (h / 2.0)[:, None]
+  x = cx[:, None] + su * hw * cos[:, None] + sv * hh * (-sin[:, None])
+  y = cy[:, None] + su * hw * sin[:, None] + sv * hh * cos[:, None]
+  return np.stack([x, y], axis=-1), w, h, theta, active
+
+def _line_mask(mask: np.ndarray, x0: int, y0: int, x1: int, y1: int):
+  height, width = mask.shape
+  dx, dy = x1 - x0, y1 - y0
+  if abs(dx) >= abs(dy):
+    if dx == 0:
+      if 0 <= x0 < width and 0 <= y0 < height: mask[y0, x0] = True
+      return
+    if dx < 0: x0, y0, x1, y1 = x1, y1, x0, y0; dx, dy = -dx, -dy
+    xs = np.arange(x0, x1 + 1, dtype=np.int32)
+    ys = np.ceil(y0 + (xs - x0) * (dy / dx) - 0.5).astype(np.int32)
+  else:
+    if dy < 0: x0, y0, x1, y1 = x1, y1, x0, y0; dx, dy = -dx, -dy
+    ys = np.arange(y0, y1 + 1, dtype=np.int32)
+    xs = np.ceil(x0 + (ys - y0) * (dx / dy) - 0.5).astype(np.int32)
+  ok = (xs >= 0) & (xs < width) & (ys >= 0) & (ys < height)
+  mask[ys[ok], xs[ok]] = True
+
+def _quad_mask(quad: np.ndarray, height: int, width: int):
+  yy, xx = np.mgrid[0:height, 0:width]
+  area2 = sum(int(quad[i, 0]) * int(quad[(i + 1) % 4, 1]) - int(quad[(i + 1) % 4, 0]) * int(quad[i, 1]) for i in range(4))
+  sgn = 1 if area2 >= 0 else -1
+  inside = np.ones((height, width), dtype=bool)
+  for i in range(4):
+    x1, y1 = int(quad[i, 0]), int(quad[i, 1])
+    x2, y2 = int(quad[(i + 1) % 4, 0]), int(quad[(i + 1) % 4, 1])
+    inside &= ((x2 - x1) * (yy - y1) - (y2 - y1) * (xx - x1)) * sgn >= 0
+  for i in range(4):
+    _line_mask(inside, int(quad[i, 0]), int(quad[i, 1]), int(quad[(i + 1) % 4, 0]), int(quad[(i + 1) % 4, 1]))
+  return inside
+
+def _sort_quad(pts):
+  pts = sorted((tuple(float(v) for v in p) for p in pts), key=lambda p: p[0])
+  left = sorted(pts[:2], key=lambda p: p[1])
+  right = sorted(pts[2:], key=lambda p: p[1])
+  return np.array([left[0], right[0], right[1], left[1]], dtype=np.float32)
 
 def _boxes_from_bitmap(
   prediction: np.ndarray,
@@ -696,31 +810,39 @@ def _boxes_from_bitmap(
   height, width = bitmap.shape
   width_scale = dest_width / width
   height_scale = dest_height / height
+  labels, count = _connected_component_slots(bitmap, max_candidates)
+  corners, w, h, theta, active = _min_area_rects(labels, height, width, max_candidates)
+  distance = (w * h * unclip_ratio) / (2.0 * np.maximum(w + h, 1e-6))
+  we, he = w + 2.0 * distance, h + 2.0 * distance
+  short_side = np.minimum(we, he)
+  scores = np.zeros(max_candidates, dtype=np.float32)
+  out_boxes = np.zeros((max_candidates, 4, 2), dtype=np.float32)
+  su = np.array([1, 1, -1, -1], dtype=np.float32)
+  sv = np.array([1, -1, -1, 1], dtype=np.float32)
 
-  outs = cv2.findContours((bitmap * 255).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
-  contours = outs[0]
+  for i in range(max_candidates):
+    if not active[i]: continue
+    box = _sort_quad(corners[i])
+    xmin = max(0, min(math.floor(float(box[:, 0].min())), width - 1))
+    xmax = max(0, min(math.ceil(float(box[:, 0].max())), width - 1))
+    ymin = max(0, min(math.floor(float(box[:, 1].min())), height - 1))
+    ymax = max(0, min(math.ceil(float(box[:, 1].max())), height - 1))
+    q = box.copy(); q[:, 0] -= xmin; q[:, 1] -= ymin
+    mask = _quad_mask(q.astype(np.int32), ymax - ymin + 1, xmax - xmin + 1)
+    scores[i] = prediction[ymin:ymax + 1, xmin:xmax + 1][mask].mean() if mask.any() else 0.0
+    center = corners[i].mean(axis=0)
+    cos, sin = math.cos(float(theta[i])), math.sin(float(theta[i]))
+    ex = center[0] + su * (we[i] * 0.5) * cos + sv * (he[i] * 0.5) * (-sin)
+    ey = center[1] + su * (we[i] * 0.5) * sin + sv * (he[i] * 0.5) * cos
+    expanded = _sort_quad(np.stack([ex, ey], axis=-1))
+    expanded[:, 0] = np.clip(np.round(expanded[:, 0] * width_scale), 0, dest_width)
+    expanded[:, 1] = np.clip(np.round(expanded[:, 1] * height_scale), 0, dest_height)
+    out_boxes[i] = expanded
 
-  num_contours = min(len(contours), max_candidates)
-
-  boxes = []
-  scores = []
-  for index in range(num_contours):
-    contour = contours[index]
-    points, short_side_length = _get_mini_boxes(contour)
-    points = np.array(points)
-    score = _get_box_score(prediction, points.reshape(-1, 2))
-    box = _expand_box(points, unclip_ratio)
-    box, short_side_length = _get_mini_boxes(box)
-
-    box = np.array(box)
-    for i in range(box.shape[0]):
-      box[i, 0] = max(0, min(round(box[i, 0] * width_scale), dest_width))
-      box[i, 1] = max(0, min(round(box[i, 1] * height_scale), dest_height))
-
-    if short_side_length >= min_size + 2 and score >= box_threshold:
-      boxes.append(box.astype(np.int16))
-      scores.append(score)
-  return np.array(boxes, dtype=np.int16), scores
+  keep = active & (short_side >= min_size + 2) & (scores >= box_threshold)
+  idx = np.nonzero(keep)[0]
+  boxes = out_boxes[idx].astype(np.int16)
+  return boxes, scores[idx].tolist()
 
 def _normalize_dt_polys(boxes) -> np.ndarray:
   polys = boxes.numpy().astype(np.int16, copy=False)
