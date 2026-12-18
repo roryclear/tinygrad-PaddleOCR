@@ -65,7 +65,10 @@ class PaddleOCR:
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
   def __call__(self, input):
-    pixel_values, target_sizes = preprocess(input=input, image_size=self.image_size)
+    image = read(input)
+    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    pixel_values, target_sizes = preprocess(image=raw_img, image_size=self.image_size)
+
     prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
     box_threshold = 0.6
@@ -85,7 +88,7 @@ class PaddleOCR:
 
     for bno in range(len(dt_boxes)):
       tmp_box = copy.deepcopy(dt_boxes[bno])
-      img_crop = get_minarea_rect_crop(input, tmp_box)
+      img_crop = get_minarea_rect_crop(image, tmp_box)
       all_subs.append(img_crop)
     
     rec_results = []
@@ -625,10 +628,7 @@ def _resize_bilinear_antialias(arr, size):
     res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
 
-def preprocess(input, image_size=2560):
-  image = read(input)
-  image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-
+def preprocess(image, image_size=2560):
   height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
@@ -957,8 +957,7 @@ def _min_area_rect_points(points: np.ndarray):
   ], dtype=np.float32)
   return corners
 
-def get_minarea_rect_crop(input, points: np.ndarray) -> np.ndarray:
-  img = read(input)
+def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
   box = _min_area_rect_points(np.array(points).astype(np.int32).astype(np.float32))
   points = sorted(list(box), key=lambda x: x[0])
   index_a = min(range(2), key=lambda i: points[i][1])
