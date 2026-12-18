@@ -67,7 +67,7 @@ class PaddleOCR:
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    pixel_values, target_sizes = preprocess(image=raw_img, image_size=self.image_size)
+    pixel_values, target_sizes = det_preprocess(image=raw_img, image_size=self.image_size)
 
     prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
@@ -627,7 +627,7 @@ def _resize_bilinear_antialias(arr, size):
     res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
 
-def preprocess(image, image_size=2560):
+def det_preprocess(image, image_size=2560):
   height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
