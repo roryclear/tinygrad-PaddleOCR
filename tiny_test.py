@@ -875,18 +875,6 @@ def _boxes_from_bitmap(prediction: np.ndarray, bitmap: np.ndarray, dest_width: i
   return boxes
 
 
-def get_target_size(shape):
-  default_height, default_width = 48, 320
-  ratio = max(shape[1] / shape[0], default_width / default_height)
-
-  target_width = int(default_height * ratio)
-  target_height = default_height
-
-  ratio = shape[1] / float(shape[0])
-  target_width = min(target_width, math.ceil(default_height * ratio))
-
-  return target_height, target_width
-
 def pad(image):
   pad_height, pad_width = 48, 320
 
@@ -911,7 +899,14 @@ def image_processor_preprocess(img):
   image = np.asarray(img)
   image = Tensor(image.transpose(2, 0, 1)).unsqueeze(0)
 
-  target_height, target_width = get_target_size(image.shape[-2:])
+  default_height, default_width = 48, 320
+  ratio = max(image.shape[-1] / image.shape[-2], default_width / default_height)
+
+  target_width = int(default_height * ratio)
+  target_height = default_height
+
+  ratio = image.shape[-1] / float(image.shape[-2])
+  target_width = min(target_width, math.ceil(default_height * ratio))
 
   stacked_images = image.float().interpolate(size=(target_height, target_width), mode="linear", align_corners=False)
   stacked_images = stacked_images[:, 2:3].cat(stacked_images[:, 1:2], stacked_images[:, 0:1], dim=1)
@@ -1056,21 +1051,22 @@ def warpPerspective(img: np.ndarray, M: np.ndarray, dsize) -> np.ndarray:
   return out.astype(img.dtype)
 
 def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
-    img_crop_width = int(max(np.sqrt(np.sum((points[0] - points[1]) ** 2)), np.sqrt(np.sum((points[2] - points[3]) ** 2)),))
-    img_crop_height = int(max(np.sqrt(np.sum((points[0] - points[3]) ** 2)),np.sqrt(np.sum((points[1] - points[2]) ** 2))))
-    pts_std = np.float32([[0, 0], [img_crop_width, 0], [img_crop_width, img_crop_height], [0, img_crop_height]])
-    M = getPerspectiveTransform(points.astype(np.float32), pts_std)
-    dst_img = warpPerspective(img, M, (img_crop_width, img_crop_height))
-    dst_img_height, dst_img_width = dst_img.shape[:2]
-    if dst_img_width == 0: return dst_img
-    return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
+  print("rory shape =",img.shape)
+  img_crop_width = int(max(np.sqrt(np.sum((points[0] - points[1]) ** 2)), np.sqrt(np.sum((points[2] - points[3]) ** 2)),))
+  img_crop_height = int(max(np.sqrt(np.sum((points[0] - points[3]) ** 2)),np.sqrt(np.sum((points[1] - points[2]) ** 2))))
+  pts_std = np.float32([[0, 0], [img_crop_width, 0], [img_crop_width, img_crop_height], [0, img_crop_height]])
+  M = getPerspectiveTransform(points.astype(np.float32), pts_std)
+  dst_img = warpPerspective(img, M, (img_crop_width, img_crop_height))
+  dst_img_height, dst_img_width = dst_img.shape[:2]
+  if dst_img_width == 0: return dst_img
+  return np.rot90(dst_img, k=int(dst_img_height / dst_img_width >= 1.5))
 
 def text_rec_model_forward(self, pixel_values: Tensor):
   outputs = self.model(pixel_values)
   head_outputs = self.head(outputs.last_hidden_state)
   if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
-'''
+
 ocr = PaddleOCR("small")
 result = ocr("zonda.jpg")
 print(result)
@@ -1113,7 +1109,6 @@ result = ocr("tiguan.png")
 print(result)
 assert result == ['AK64 DMV', '4']
 print("done")
-'''
 ocr = PaddleOCR("small", image_size=640)
 for _ in range(2): _ = ocr("tiguan.png")
 st = time.perf_counter()
