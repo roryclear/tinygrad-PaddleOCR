@@ -76,8 +76,7 @@ class PaddleOCR:
     max_candidates = 1000
     min_size = 3
     unclip_ratio = 1.5
-    size = target_sizes.numpy()
-    src_height, src_width = size
+    src_height, src_width = target_sizes
     mask = prediction > threshold
     st = time.time()
     boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates, image_size=self.image_size)
@@ -632,7 +631,7 @@ def preprocess(image, image_size=2560):
   height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
-  target_shape = Tensor([height, width], dtype=dtypes.float32)
+  target_shape = [height, width]
 
   # Fit the image inside a square, preserving aspect ratio
   scale = min(image_size / width, image_size / height)
