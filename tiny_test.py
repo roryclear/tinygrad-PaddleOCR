@@ -1110,8 +1110,23 @@ if __name__ == "__main__":
   assert result == ['AK64 DMV', '4']
   print("done")
   ocr = PaddleOCR("small", image_size=640)
+
+  ocr = PaddleOCR("tiny", image_size=640)
   for _ in range(2): _ = ocr("tiguan.png")
   st = time.perf_counter()
   for _ in range(10): result = ocr("tiguan.png")
-  print(f"FPS: {10 / (time.perf_counter() - st):.2f}")
-  print(result)
+  print(f"FPS tiny: {10 / (time.perf_counter() - st):.2f}")
+  print(result,"\n")
+
+  for _ in range(2): _ = ocr("tiguan.png")
+  st = time.perf_counter()
+  for _ in range(10): result = ocr("tiguan.png")
+  print(f"FPS small: {10 / (time.perf_counter() - st):.2f}")
+  print(result,"\n")
+
+  ocr = PaddleOCR("medium", image_size=640)
+  for _ in range(2): _ = ocr("tiguan.png")
+  st = time.perf_counter()
+  for _ in range(10): result = ocr("tiguan.png")
+  print(f"FPS medium: {10 / (time.perf_counter() - st):.2f}")
+  print(result,"\n")
