@@ -12,7 +12,6 @@ from tinygrad.helpers import fetch
 
 class Blank: pass
 
-IMAGE_SIZE = 2560
 import time
 
 # from clearcam
@@ -25,7 +24,8 @@ def jit_infer(fn, *x, jit_cache):
   return jit_cache[shapes](*x)
 
 class PaddleOCR:
-  def __init__(self, size="small"):
+  def __init__(self, size="small", image_size=2560):
+    self.image_size = image_size
     self.paddlex_pipeline = Blank()
     self.paddlex_pipeline._pipeline = Blank()
     self.paddlex_pipeline._pipeline.text_det_model = Blank()
@@ -67,7 +67,7 @@ class PaddleOCR:
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    pixel_values, target_sizes = preprocess(image=raw_img)
+    pixel_values, target_sizes = preprocess(image=raw_img, image_size=self.image_size)
 
     prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
@@ -80,7 +80,7 @@ class PaddleOCR:
     src_height, src_width = size
     mask = prediction > threshold
     st = time.time()
-    boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates)
+    boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates, image_size=self.image_size)
     print("rory time to here =", time.time() - st)
     det_results = boxes.astype(np.int16, copy=False) # todo
     dt_boxes = np.array(det_results)
@@ -628,14 +628,14 @@ def _resize_bilinear_antialias(arr, size):
     res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
 
-def preprocess(image):
+def preprocess(image, image_size=2560):
   height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
   target_shape = Tensor([height, width], dtype=dtypes.float32)
 
   # Fit the image inside a square, preserving aspect ratio
-  scale = min(IMAGE_SIZE / width, IMAGE_SIZE / height)
+  scale = min(image_size / width, image_size / height)
 
   resize_width = max(1, int(round(width * scale)))
   resize_height = max(1, int(round(height * scale)))
@@ -662,19 +662,14 @@ def preprocess(image):
 
   # Create square canvas filled with ZERO
   padded = np.zeros(
-    (3, IMAGE_SIZE, IMAGE_SIZE), dtype=np.float32
+    (3, image_size, image_size), dtype=np.float32
   )
 
   # Centre the image (letterbox / pillarbox)
-  x_offset = (IMAGE_SIZE - resize_width) // 2
-  y_offset = (IMAGE_SIZE - resize_height) // 2
+  x_offset = (image_size - resize_width) // 2
+  y_offset = (image_size - resize_height) // 2
 
-  padded[
-    :,
-    y_offset:y_offset + resize_height,
-    x_offset:x_offset + resize_width
-  ] = stacked_images
-
+  padded[:, y_offset:y_offset + resize_height, x_offset:x_offset + resize_width] = stacked_images
   return Tensor(padded).unsqueeze(0), target_shape
 
 def _bitmap_runs(bitmap: np.ndarray):
@@ -761,34 +756,23 @@ def _sort_quad(pts):
   right = sorted(pts[2:], key=lambda p: p[1])
   return np.array([left[0], right[0], right[1], left[1]], dtype=np.float32)
 
-def _boxes_from_bitmap(
-  prediction: np.ndarray,
-  bitmap: np.ndarray,
-  dest_width: int,
-  dest_height: int,
-  box_threshold: float,
-  unclip_ratio: float,
-  min_size: int,
-  max_candidates: int,
-):
+def _boxes_from_bitmap(prediction: np.ndarray, bitmap: np.ndarray, dest_width: int, dest_height: int, box_threshold: float, unclip_ratio: float,
+  min_size: int, max_candidates: int, image_size=2560):
 
   height, width = bitmap.shape
 
   # Recreate the exact letterbox geometry
-  scale = min(
-    IMAGE_SIZE / dest_width,
-    IMAGE_SIZE / dest_height
-  )
+  scale = min(image_size / dest_width, image_size / dest_height)
 
   resize_width = int(round(dest_width * scale))
   resize_height = int(round(dest_height * scale))
 
-  x_offset = (IMAGE_SIZE - resize_width) // 2
-  y_offset = (IMAGE_SIZE - resize_height) // 2
+  x_offset = (image_size - resize_width) // 2
+  y_offset = (image_size - resize_height) // 2
 
   # Convert prediction coordinates back to original image coordinates
-  width_scale = IMAGE_SIZE / (width * scale)
-  height_scale = IMAGE_SIZE / (height * scale)
+  width_scale = image_size / (width * scale)
+  height_scale = image_size / (height * scale)
 
   x_pad = x_offset / scale
   y_pad = y_offset / scale
