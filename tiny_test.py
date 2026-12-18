@@ -67,7 +67,69 @@ class PaddleOCR:
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    pixel_values, target_sizes = det_preprocess(image=raw_img, image_size=self.image_size)
+    dt_boxes = self.det_preprocess(image=raw_img, image_size=self.image_size)
+
+
+    all_subs = []
+
+    for bno in range(len(dt_boxes)):
+      tmp_box = copy.deepcopy(dt_boxes[bno])
+      img_crop = get_minarea_rect_crop(image, tmp_box)
+      all_subs.append(img_crop)
+    
+    rec_results = []
+    for sub in all_subs:
+      pixel_values = image_processor_preprocess(img=sub).contiguous().realize()
+      logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
+      res = post_process_text_recognition(self.character_list, logits)
+      rec_results.append(res)
+    return rec_results
+
+  def det_preprocess(self, image, image_size=2560):
+    height, width = image.shape[:2]
+
+    # Preserve original dimensions for postprocessing
+    target_shape = [height, width]
+
+    # Fit the image inside a square, preserving aspect ratio
+    scale = min(image_size / width, image_size / height)
+
+    resize_width = max(1, int(round(width * scale)))
+    resize_height = max(1, int(round(height * scale)))
+
+    # Convert image to CHW
+    stacked_images = np.asarray(image, dtype=np.float32).transpose(2, 0, 1)
+
+    # Resize without stretching
+    stacked_images = _resize_bilinear_antialias(
+      stacked_images, (resize_height, resize_width)
+    )
+
+    # Keep your original normalization
+    image_mean = np.array(
+      [103.5300, 116.2800, 123.6750], dtype=np.float32
+    ).reshape(3, 1, 1)
+
+    image_std = np.array(
+      [57.3750, 57.1200, 58.3950], dtype=np.float32
+    ).reshape(3, 1, 1)
+
+    stacked_images = (stacked_images - image_mean) / image_std
+    stacked_images = stacked_images[[2, 1, 0]]
+
+    # Create square canvas filled with ZERO
+    padded = np.zeros(
+      (3, image_size, image_size), dtype=np.float32
+    )
+
+    # Centre the image (letterbox / pillarbox)
+    x_offset = (image_size - resize_width) // 2
+    y_offset = (image_size - resize_height) // 2
+
+    padded[:, y_offset:y_offset + resize_height, x_offset:x_offset + resize_width] = stacked_images
+
+    pixel_values = Tensor(padded).unsqueeze(0)
+    target_sizes = target_shape
 
     prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
@@ -83,20 +145,7 @@ class PaddleOCR:
     print("rory time to here =", time.time() - st)
     det_results = boxes.astype(np.int16, copy=False) # todo
     dt_boxes = np.array(det_results)
-    all_subs = []
-
-    for bno in range(len(dt_boxes)):
-      tmp_box = copy.deepcopy(dt_boxes[bno])
-      img_crop = get_minarea_rect_crop(image, tmp_box)
-      all_subs.append(img_crop)
-    
-    rec_results = []
-    for sub in all_subs:
-      pixel_values = image_processor_preprocess(img=sub).contiguous().realize()
-      logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
-      res = post_process_text_recognition(self.character_list, logits)
-      rec_results.append(res)
-    return rec_results
+    return dt_boxes
 
 import pickle
 
@@ -626,50 +675,6 @@ def _resize_bilinear_antialias(arr, size):
     interp = cv2.INTER_AREA if (out_h <= ch.shape[0] and out_w <= ch.shape[1]) else cv2.INTER_LINEAR
     res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
-
-def det_preprocess(image, image_size=2560):
-  height, width = image.shape[:2]
-
-  # Preserve original dimensions for postprocessing
-  target_shape = [height, width]
-
-  # Fit the image inside a square, preserving aspect ratio
-  scale = min(image_size / width, image_size / height)
-
-  resize_width = max(1, int(round(width * scale)))
-  resize_height = max(1, int(round(height * scale)))
-
-  # Convert image to CHW
-  stacked_images = np.asarray(image, dtype=np.float32).transpose(2, 0, 1)
-
-  # Resize without stretching
-  stacked_images = _resize_bilinear_antialias(
-    stacked_images, (resize_height, resize_width)
-  )
-
-  # Keep your original normalization
-  image_mean = np.array(
-    [103.5300, 116.2800, 123.6750], dtype=np.float32
-  ).reshape(3, 1, 1)
-
-  image_std = np.array(
-    [57.3750, 57.1200, 58.3950], dtype=np.float32
-  ).reshape(3, 1, 1)
-
-  stacked_images = (stacked_images - image_mean) / image_std
-  stacked_images = stacked_images[[2, 1, 0]]
-
-  # Create square canvas filled with ZERO
-  padded = np.zeros(
-    (3, image_size, image_size), dtype=np.float32
-  )
-
-  # Centre the image (letterbox / pillarbox)
-  x_offset = (image_size - resize_width) // 2
-  y_offset = (image_size - resize_height) // 2
-
-  padded[:, y_offset:y_offset + resize_height, x_offset:x_offset + resize_width] = stacked_images
-  return Tensor(padded).unsqueeze(0), target_shape
 
 def _bitmap_runs(bitmap: np.ndarray):
   # row-major horizontal runs of True: (y, x_start, x_end_inclusive)
