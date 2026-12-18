@@ -1070,7 +1070,7 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   head_outputs = self.head(outputs.last_hidden_state)
   if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
-
+'''
 ocr = PaddleOCR("small")
 result = ocr("zonda.jpg")
 print(result)
@@ -1113,3 +1113,11 @@ result = ocr("tiguan.png")
 print(result)
 assert result == ['AK64 DMV', '4']
 print("done")
+'''
+ocr = PaddleOCR("small", image_size=640)
+for _ in range(2): _ = ocr("tiguan.png")
+st = time.perf_counter()
+for _ in range(10): result = ocr("tiguan.png")
+print(f"FPS: {10 / (time.perf_counter() - st):.2f}")
+print(result)
+
