@@ -1066,52 +1066,52 @@ def text_rec_model_forward(self, pixel_values: Tensor):
   if type(head_outputs) == Tensor: return head_outputs
   return head_outputs.last_hidden_state
 
-ocr = PaddleOCR("small")
-result = ocr("zonda.jpg")
-print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', '', '', '粤Z·82H8港', '沪A·911M5']
-result = ocr("f1.jpg")
-print(result)
-assert result == ['FILRK', 'LARK', 'KENWOOD', 'KENWOOD', 'Sun', '儿', 'BMWJapar']
-result = ocr("sf90.jpg")
-print(result)
-assert result == ['AG', 'AUTO', '神户314°', 'R', '15-87', '和泉583', '12-74', 'W', '4にn33C', '53-91']
-result = ocr("tiguan.png")
-print(result)
-assert result == ["AK64 DMV", "4"]
-print("done")
-ocr = PaddleOCR("tiny")
-result = ocr("zonda.jpg")
-print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', '352955512283', '52039826387252', '粤Z·82H8卷', '沪A·9115']
-result = ocr("f1.jpg")
-print(result)
-assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sum', '', 'BMWJapal']
-result = ocr("sf90.jpg")
-print(result)
-assert result == ['AG', 'STO', '神户314°', 'R', '15:87', '和果5836', '12-74', '', 'GCD33C', '253-91']
-result = ocr("tiguan.png")
-print(result)
-assert result == ['AK64 DMV', 'A']
-print("done")
-ocr = PaddleOCR("medium")
-result = ocr("zonda.jpg")
-print(result)
-assert result == ['GESPOT', 'AG', 'AUTO', '', 'のが', '粤Z·82H8港', '沪A·911M5']
-result = ocr("f1.jpg")
-print(result)
-assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sun', '元', 'SMW Japar']
-result = ocr("sf90.jpg")
-print(result)
-assert result == ['AG', 'AUTO UTTT', '神戸314°', 'R', '15-87', '和泉583', '12-74', 'M', 'Uにn33C', '53-91']
-result = ocr("tiguan.png")
-print(result)
-assert result == ['AK64 DMV', '4']
-print("done")
-ocr = PaddleOCR("small", image_size=640)
-for _ in range(2): _ = ocr("tiguan.png")
-st = time.perf_counter()
-for _ in range(10): result = ocr("tiguan.png")
-print(f"FPS: {10 / (time.perf_counter() - st):.2f}")
-print(result)
-
+if __name__ == "__main__":
+  ocr = PaddleOCR("small")
+  result = ocr("zonda.jpg")
+  print(result)
+  assert result == ['GESPOT', 'AG', 'AUTO', '', '', '粤Z·82H8港', '沪A·911M5']
+  result = ocr("f1.jpg")
+  print(result)
+  assert result == ['FILRK', 'LARK', 'KENWOOD', 'KENWOOD', 'Sun', '儿', 'BMWJapar']
+  result = ocr("sf90.jpg")
+  print(result)
+  assert result == ['AG', 'AUTO', '神户314°', 'R', '15-87', '和泉583', '12-74', 'W', '4にn33C', '53-91']
+  result = ocr("tiguan.png")
+  print(result)
+  assert result == ["AK64 DMV", "4"]
+  print("done")
+  ocr = PaddleOCR("tiny")
+  result = ocr("zonda.jpg")
+  print(result)
+  assert result == ['GESPOT', 'AG', 'AUTO', '352955512283', '52039826387252', '粤Z·82H8卷', '沪A·9115']
+  result = ocr("f1.jpg")
+  print(result)
+  assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sum', '', 'BMWJapal']
+  result = ocr("sf90.jpg")
+  print(result)
+  assert result == ['AG', 'STO', '神户314°', 'R', '15:87', '和果5836', '12-74', '', 'GCD33C', '253-91']
+  result = ocr("tiguan.png")
+  print(result)
+  assert result == ['AK64 DMV', 'A']
+  print("done")
+  ocr = PaddleOCR("medium")
+  result = ocr("zonda.jpg")
+  print(result)
+  assert result == ['GESPOT', 'AG', 'AUTO', '', 'のが', '粤Z·82H8港', '沪A·911M5']
+  result = ocr("f1.jpg")
+  print(result)
+  assert result == ['FILRK', 'ARK', 'KENWOOD', 'KENWOOD', 'Sun', '元', 'SMW Japar']
+  result = ocr("sf90.jpg")
+  print(result)
+  assert result == ['AG', 'AUTO UTTT', '神戸314°', 'R', '15-87', '和泉583', '12-74', 'M', 'Uにn33C', '53-91']
+  result = ocr("tiguan.png")
+  print(result)
+  assert result == ['AK64 DMV', '4']
+  print("done")
+  ocr = PaddleOCR("small", image_size=640)
+  for _ in range(2): _ = ocr("tiguan.png")
+  st = time.perf_counter()
+  for _ in range(10): result = ocr("tiguan.png")
+  print(f"FPS: {10 / (time.perf_counter() - st):.2f}")
+  print(result)
