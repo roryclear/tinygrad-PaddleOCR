@@ -65,10 +65,7 @@ class PaddleOCR:
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
   def __call__(self, input):
-    image = read(input)
-    raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    pixel_values, target_sizes = preprocess(image=raw_img, image_size=self.image_size)
-
+    pixel_values, target_sizes = preprocess(input=input, image_size=self.image_size)
     prediction = jit_infer(self.det, pixel_values, jit_cache=self.jit_cache).numpy()
     # post process
     box_threshold = 0.6
@@ -88,7 +85,7 @@ class PaddleOCR:
 
     for bno in range(len(dt_boxes)):
       tmp_box = copy.deepcopy(dt_boxes[bno])
-      img_crop = get_minarea_rect_crop(image, tmp_box)
+      img_crop = get_minarea_rect_crop(input, tmp_box)
       all_subs.append(img_crop)
     
     rec_results = []
@@ -628,7 +625,10 @@ def _resize_bilinear_antialias(arr, size):
     res[idx] = cv2.resize(ch, (out_w, out_h), interpolation=interp)
   return res
 
-def preprocess(image, image_size=2560):
+def preprocess(input, image_size=2560):
+  image = read(input)
+  image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
   height, width = image.shape[:2]
 
   # Preserve original dimensions for postprocessing
@@ -957,7 +957,8 @@ def _min_area_rect_points(points: np.ndarray):
   ], dtype=np.float32)
   return corners
 
-def get_minarea_rect_crop(img: np.ndarray, points: np.ndarray) -> np.ndarray:
+def get_minarea_rect_crop(input, points: np.ndarray) -> np.ndarray:
+  img = read(input)
   box = _min_area_rect_points(np.array(points).astype(np.int32).astype(np.float32))
   points = sorted(list(box), key=lambda x: x[0])
   index_a = min(range(2), key=lambda i: points[i][1])
@@ -1051,7 +1052,6 @@ def warpPerspective(img: np.ndarray, M: np.ndarray, dsize) -> np.ndarray:
   return out.astype(img.dtype)
 
 def get_rotate_crop_image(img: np.ndarray, points: np.ndarray) -> np.ndarray:
-  print("rory shape =",img.shape)
   img_crop_width = int(max(np.sqrt(np.sum((points[0] - points[1]) ** 2)), np.sqrt(np.sum((points[2] - points[3]) ** 2)),))
   img_crop_height = int(max(np.sqrt(np.sum((points[0] - points[3]) ** 2)),np.sqrt(np.sum((points[1] - points[2]) ** 2))))
   pts_std = np.float32([[0, 0], [img_crop_width, 0], [img_crop_width, img_crop_height], [0, img_crop_height]])
