@@ -64,6 +64,7 @@ class PaddleOCR:
   def rec(self, pixel_values):
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
+  # string 
   def __call__(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -86,6 +87,10 @@ class PaddleOCR:
     return rec_results
 
   def det_preprocess(self, image, image_size=2560):
+    if type(image) == str(image):
+      image = read(image)
+      image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
     height, width = image.shape[:2]
 
     # Preserve original dimensions for postprocessing
