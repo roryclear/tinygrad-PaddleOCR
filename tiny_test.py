@@ -79,7 +79,7 @@ class PaddleOCR:
     
     rec_results = []
     for sub in all_subs:
-      pixel_values = image_processor_preprocess(img=sub).contiguous().realize()
+      pixel_values = image_processor_preprocess(image=Tensor(np.asarray(sub)).realize()).contiguous().realize()
       logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
       res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
@@ -899,9 +899,8 @@ def pad(image):
 
   return image
 
-def image_processor_preprocess(img):
-  image = np.asarray(img)
-  image = Tensor(image.transpose(2, 0, 1)).unsqueeze(0)
+def image_processor_preprocess(image):
+  image = image.permute(2, 0, 1).unsqueeze(0)
 
   default_height, default_width = 48, 320
   ratio = max(image.shape[-1] / image.shape[-2], default_width / default_height)
