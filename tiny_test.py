@@ -70,17 +70,16 @@ class PaddleOCR:
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     dt_boxes = self.det_preprocess(image=raw_img, image_size=self.image_size)
 
-
     all_subs = []
 
     for bno in range(len(dt_boxes)):
       tmp_box = copy.deepcopy(dt_boxes[bno])
       img_crop = get_minarea_rect_crop(image, tmp_box)
-      all_subs.append(img_crop)
-    
+      pixel_values = image_processor_preprocess(image=Tensor(np.asarray(img_crop)).realize()).contiguous().realize()
+      all_subs.append(pixel_values)
+
     rec_results = []
-    for sub in all_subs:
-      pixel_values = image_processor_preprocess(image=Tensor(np.asarray(sub)).realize()).contiguous().realize()
+    for pixel_values in all_subs:
       logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
       res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
@@ -1076,6 +1075,10 @@ def text_rec_model_forward(self, pixel_values: Tensor):
 
 if __name__ == "__main__":
   ocr = PaddleOCR("small")
+
+  #img1 = cv2.imread("zonda.jpg")
+  #img1 = ocr.preprocess(img1)
+
   result = ocr("zonda.jpg")
   print(result)
   assert result == ['GESPOT', 'AG', 'AUTO', '', '', '粤Z·82H8港', '沪A·911M5']
