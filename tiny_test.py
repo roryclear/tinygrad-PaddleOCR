@@ -64,8 +64,7 @@ class PaddleOCR:
   def rec(self, pixel_values):
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
-  # string 
-  def __call__(self, input):
+  def preprocess(self, input):
     image = read(input)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     dt_boxes = self.det_preprocess(image=raw_img, image_size=self.image_size)
@@ -77,7 +76,11 @@ class PaddleOCR:
       img_crop = get_minarea_rect_crop(image, tmp_box)
       pixel_values = image_processor_preprocess(image=Tensor(np.asarray(img_crop)).realize()).contiguous().realize()
       all_subs.append(pixel_values)
+    return all_subs
 
+  # string 
+  def __call__(self, input):
+    all_subs = self.preprocess(input)
     rec_results = []
     for pixel_values in all_subs:
       logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
