@@ -64,8 +64,8 @@ class PaddleOCR:
   def rec(self, pixel_values):
     return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
 
-  def preprocess(self, input):
-    image = read(input)
+  def preprocess(self, image):
+    if type(image) == str: image = read(image)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     dt_boxes = self.det_preprocess(image=raw_img, image_size=self.image_size)
 
@@ -1082,7 +1082,7 @@ if __name__ == "__main__":
   #img1 = cv2.imread("zonda.jpg")
   #img1 = ocr.preprocess(img1)
 
-  result = ocr("zonda.jpg")
+  result = ocr(cv2.imread("zonda.jpg"))
   print(result)
   assert result == ['GESPOT', 'AG', 'AUTO', '', '', '粤Z·82H8港', '沪A·911M5']
   result = ocr("f1.jpg")
