@@ -61,9 +61,6 @@ class PaddleOCR:
     logits = self.paddlex_pipeline._pipeline.text_det_model.infer.head(hidden_state)
     return logits[0][0]
 
-  def rec(self, pixel_values):
-    return self.paddlex_pipeline._pipeline.text_rec_model.infer(pixel_values=pixel_values)
-
   def preprocess(self, image):
     if type(image) == str: image = read(image)
     raw_img = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
@@ -78,15 +75,18 @@ class PaddleOCR:
       all_subs.append(pixel_values)
     return all_subs
 
-  # string 
-  def __call__(self, input):
-    all_subs = self.preprocess(input)
+  def rec(self, all_subs):
     rec_results = []
     for pixel_values in all_subs:
-      logits = jit_infer(self.rec, pixel_values, jit_cache=self.jit_cache)
+      logits = jit_infer(self.paddlex_pipeline._pipeline.text_rec_model.infer, pixel_values, jit_cache=self.jit_cache)
       res = post_process_text_recognition(self.character_list, logits)
       rec_results.append(res)
     return rec_results
+  
+  # string 
+  def __call__(self, input):
+    all_subs = self.preprocess(input)
+    return self.rec(all_subs)
 
   def det_preprocess(self, image, image_size=2560):
     if type(image) == str(image):
@@ -149,7 +149,6 @@ class PaddleOCR:
     mask = prediction > threshold
     st = time.time()
     boxes = _boxes_from_bitmap(prediction, mask, src_width, src_height, box_threshold, unclip_ratio, min_size, max_candidates, image_size=self.image_size)
-    print("rory time to here =", time.time() - st)
     det_results = boxes.astype(np.int16, copy=False) # todo
     dt_boxes = np.array(det_results)
     return dt_boxes
