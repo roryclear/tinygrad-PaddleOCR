@@ -89,53 +89,34 @@ class PaddleOCR:
     all_subs = self.preprocess(input)
     return self.rec(all_subs)
 
-  def det_preprocess(self, image, image_size=2560):
+  def det_preprocess(self, image, image_size=640):
     if type(image) == str(image):
       image = read(image)
       image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
     height, width = image.shape[:2]
 
-    # Preserve original dimensions for postprocessing
     target_shape = [height, width]
-
-    # Fit the image inside a square, preserving aspect ratio
     scale = min(image_size / width, image_size / height)
 
     resize_width = max(1, int(round(width * scale)))
     resize_height = max(1, int(round(height * scale)))
 
-    # Convert image to CHW
     stacked_images = np.asarray(image, dtype=np.float32).transpose(2, 0, 1)
+    stacked_images = _resize_bilinear_antialias(stacked_images, (resize_height, resize_width))
 
-    # Resize without stretching
-    stacked_images = _resize_bilinear_antialias(
-      stacked_images, (resize_height, resize_width)
-    )
-
-    # Keep your original normalization
-    image_mean = np.array(
-      [103.5300, 116.2800, 123.6750], dtype=np.float32
-    ).reshape(3, 1, 1)
-
-    image_std = np.array(
-      [57.3750, 57.1200, 58.3950], dtype=np.float32
-    ).reshape(3, 1, 1)
+    image_mean = np.array([103.5300, 116.2800, 123.6750], dtype=np.float32).reshape(3, 1, 1)
+    image_std = np.array([57.3750, 57.1200, 58.3950], dtype=np.float32).reshape(3, 1, 1)
 
     stacked_images = (stacked_images - image_mean) / image_std
     stacked_images = stacked_images[[2, 1, 0]]
 
-    # Create square canvas filled with ZERO
-    padded = np.zeros(
-      (3, image_size, image_size), dtype=np.float32
-    )
+    padded = np.zeros((3, image_size, image_size), dtype=np.float32)
 
-    # Centre the image (letterbox / pillarbox)
     x_offset = (image_size - resize_width) // 2
     y_offset = (image_size - resize_height) // 2
 
     padded[:, y_offset:y_offset + resize_height, x_offset:x_offset + resize_width] = stacked_images
-
     target_sizes = target_shape
 
     prediction = jit_infer(self.det, Tensor(padded), jit_cache=self.jit_cache).numpy()
